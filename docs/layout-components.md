@@ -1,5 +1,7 @@
 # Layout Components Documentation
 
+> **Complete Reference:** See [02. Layout & Navigation Components](./complete-guide/02-layout-and-navigation.md) for the full, up-to-date API reference.
+
 This document covers the high-level layout systems and application shells that structure web pages across the EG web ecosystem.
 
 ---

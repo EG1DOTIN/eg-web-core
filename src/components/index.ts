@@ -25,4 +25,5 @@ export * from './content/MarkdownViewer';
 export * from './content/UpdatesTimeline';
 export * from './content/DocsViewer';
 export * from './content/ContactForm';
+export * from './charts';
 export * from './admin';

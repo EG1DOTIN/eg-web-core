@@ -37,6 +37,8 @@ export interface AdminAnalyticsViewProps {
         meta: AnalyticsMetaState;
         logs: AnalyticsLogItem[];
     }>;
+    /** Whether to render telemetry visualization charts above the log table (default: true) */
+    showCharts?: boolean;
     /** Custom wrapper style */
     style?: React.CSSProperties;
     /** Custom class name */

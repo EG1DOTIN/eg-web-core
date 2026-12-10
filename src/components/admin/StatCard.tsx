@@ -26,6 +26,8 @@ export interface StatCardProps {
     direction: 'up' | 'down' | 'neutral';
     label?: string;
   };
+  /** Optional sparkline or inline visualization rendered above the footer row */
+  sparkline?: React.ReactNode;
   /** Optional click handler (makes card interactive) */
   onClick?: () => void;
   /** Custom wrapper style */
@@ -58,6 +60,7 @@ export const StatCard: React.FC<StatCardProps> = ({
   iconBgColor = 'rgba(16, 185, 129, 0.12)',
   iconColor = 'var(--eg-color-primary, #10b981)',
   trend,
+  sparkline,
   onClick,
   style,
   className = '',
@@ -130,6 +133,12 @@ export const StatCard: React.FC<StatCardProps> = ({
           </div>
         )}
       </div>
+
+      {sparkline && (
+        <div style={{ marginTop: 'var(--eg-space-3, 12px)', width: '100%' }}>
+          {sparkline}
+        </div>
+      )}
 
       {(subtitle || trend) && (
         <div

@@ -1,5 +1,7 @@
 # Core Hooks & Services Documentation
 
+> **Complete Reference:** See [07. React Hooks API Reference](./complete-guide/07-hooks-api.md), [08. Services: DataCache, Sanitizer, AdminAuth & Telemetry](./complete-guide/08-services-datacache-and-security.md), and [09. Services: Contact, Updates, Firebase & Markdown](./complete-guide/09-services-contact-updates-firebase-markdown.md) for the full method-by-method API documentation.
+
 This document covers the zero-read data caching architecture, 50-record batched telemetry bucket pattern, administrative 2FA security services, contact anti-spam processing, HTML sanitization, and modular Firebase SDK helpers in `eg-web-core`.
 
 ---

@@ -69,7 +69,7 @@ def audit_markdown_file(file_path: Path) -> list:
 
 
 def main() -> int:
-    md_files = list(ROOT_DIR.glob("*.md")) + list((ROOT_DIR / "docs").glob("*.md"))
+    md_files = list(ROOT_DIR.glob("*.md")) + sorted((ROOT_DIR / "docs").rglob("*.md"))
     all_errors = []
 
     for md_file in md_files:

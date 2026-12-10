@@ -1,5 +1,7 @@
 # UI Primitives & Interactive Widgets Documentation
 
+> **Complete Reference:** See [03. UI Primitives & Iconography](./complete-guide/03-ui-primitives-and-icons.md) for the full, up-to-date API reference.
+
 This document describes the atomic UI components, interactive widgets, privacy consent controls, and procedural SVG icon systems provided by `eg-web-core`.
 
 ---

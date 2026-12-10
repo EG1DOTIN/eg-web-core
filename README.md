@@ -1,5 +1,13 @@
 # EG-Web-Core Library
 
+[![Version](https://img.shields.io/badge/version-v1.2.0-10b981?style=flat-square)](./package.json)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square)](./LICENSE)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white)](./tsconfig.json)
+[![React](https://img.shields.io/badge/React-18%2B-087ea4?style=flat-square&logo=react&logoColor=white)](./package.json)
+[![Vite](https://img.shields.io/badge/Vite-5.4-646CFF?style=flat-square&logo=vite&logoColor=white)](./vite.config.ts)
+[![CSS Tokens](https://img.shields.io/badge/Styling-CSS%20Tokens-1572B6?style=flat-square&logo=css3&logoColor=white)](./src/tokens/tokens.css)
+[![Live Showcase](https://img.shields.io/badge/Showcase-web--core.eg1.in-059669?style=flat-square)](https://web-core.eg1.in/)
+
 **EG-Web-Core Library** (`eg-web-core`) is a shared React component library, design token engine, client services framework, and administrative management suite powering the EG1 web ecosystem:
 - [`eg1.in`](https://github.com/EG1DOTIN/eg1.in) — Main portal & product catalog
 - [`mchess.eg1.in`](https://github.com/EG1DOTIN/mchess.eg1.in) — Multiplayer and engine chess platform
@@ -54,13 +62,13 @@ graph TD
     subgraph DomainLayer["4. Domain Modules"]
         Blog["Blog Engine (BlogList, BlogPostView, MarkdownViewer)"]
         Docs["Docs Viewer (Sidebar and Search)"]
-        Chess["ChessBoard and PGN Viewer (chess.js)"]
-        Simulator["pyEGClamUI Qt Desktop Simulator"]
+        Catalog["ProductGrid, ProductDetail, UpdatesTimeline, ContactForm"]
     end
 
     subgraph AdminLayer["5. Admin Suite and Management Views"]
         AdminAuth["AdminAuthGuard and AdminLoginForm (2FA Security)"]
-        DataGrid["DataGrid (Sorting, Search, Pagination, CSV)"]
+        DataGrid["DataGrid (Multi-Sort, Filters, Selection, Export)"]
+        Charts["Charts Suite (Bar, Line, Pie, Histogram, Scatter, Sparkline)"]
         AdminLayout["AdminLayout (Collapsible Sidebar, Mobile Drawer)"]
         AdminViews["AdminAnalyticsView, AdminMessagesView, AdminBlogEditor"]
     end
@@ -79,12 +87,15 @@ Full documentation with architecture diagrams, API tables, and code snippets:
 
 | Guide | Description & Scope | Source Link |
 | :--- | :--- | :--- |
-| **[Admin Suite Documentation](./docs/admin-suite.md)** | 3-tier auth, lockout defense, generic DataGrid, analytics, inquiries & blog editor | [`./docs/admin-suite.md`](./docs/admin-suite.md) |
-| **[Theming & Design Tokens](./docs/theming-and-tokens.md)** | Unified design system tokens, CSS variables & theme provider | [`./docs/theming-and-tokens.md`](./docs/theming-and-tokens.md) |
-| **[Core Hooks & Services](./docs/hooks-and-services.md)** | DataCache, telemetry buckets, 2FA admin auth & sanitization | [`./docs/hooks-and-services.md`](./docs/hooks-and-services.md) |
-| **[Layout Components](./docs/layout-components.md)** | Universal header, dynamic footer, slider, and containers | [`./docs/layout-components.md`](./docs/layout-components.md) |
-| **[UI Primitives](./docs/ui-primitives.md)** | Buttons, badges, dialog modals, smart scroll button, consent controls, procedural SVG icons | [`./docs/ui-primitives.md`](./docs/ui-primitives.md) |
-| **[Domain Feature Modules](./docs/domain-modules.md)** | Blog engine, Markdown viewer, math CAPTCHA contact form, product showcase & Qt desktop simulator | [`./docs/domain-modules.md`](./docs/domain-modules.md) |
+| **[Complete Documentation Handbook](./docs/complete-guide/README.md)** | **Primary Source of Truth:** Step-by-step 11-chapter reference covering every class, method, component, hook, service, chart & DataGrid prop | [`./docs/complete-guide/`](./docs/complete-guide/README.md) |
+| **[Developer & Release Quick Guide](./docs/DEVELOPER_GUIDE.md)** | Contributor procedures, automated checks, and SemVer release workflow | [`./docs/DEVELOPER_GUIDE.md`](./docs/DEVELOPER_GUIDE.md) |
+| **[Charts & Data Visualization](./docs/charts.md)** | Topic overview for zero-dependency SVG charts (`BarChart`, `LineChart`, `PieChart`, `Histogram`, `ScatterPlot`, `Sparkline`) | [`./docs/charts.md`](./docs/charts.md) |
+| **[Admin Suite Documentation](./docs/admin-suite.md)** | Topic overview for 3-tier auth, enhanced `DataGrid`, analytics, inquiries & blog editor | [`./docs/admin-suite.md`](./docs/admin-suite.md) |
+| **[Theming & Design Tokens](./docs/theming-and-tokens.md)** | Topic overview for design tokens, CSS variables & theme provider | [`./docs/theming-and-tokens.md`](./docs/theming-and-tokens.md) |
+| **[Core Hooks & Services](./docs/hooks-and-services.md)** | Topic overview for `DataCache`, telemetry buckets, 2FA admin auth & sanitization | [`./docs/hooks-and-services.md`](./docs/hooks-and-services.md) |
+| **[Layout Components](./docs/layout-components.md)** | Topic overview for universal header, dynamic footer, slider, and containers | [`./docs/layout-components.md`](./docs/layout-components.md) |
+| **[UI Primitives](./docs/ui-primitives.md)** | Topic overview for buttons, badges, modals, smart scroll, consent controls & SVG icons | [`./docs/ui-primitives.md`](./docs/ui-primitives.md) |
+| **[Domain Feature Modules](./docs/domain-modules.md)** | Topic overview for blog engine, Markdown viewer, contact form, product showcase & docs viewer | [`./docs/domain-modules.md`](./docs/domain-modules.md) |
 
 ---
 

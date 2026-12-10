@@ -1,5 +1,13 @@
 # EG-Web-Core Library — Developer Documentation & Guide
 
+[![Version](https://img.shields.io/badge/version-v1.2.0-10b981?style=flat-square)](../package.json)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square)](../LICENSE)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white)](../tsconfig.json)
+[![React](https://img.shields.io/badge/React-18%2B-087ea4?style=flat-square&logo=react&logoColor=white)](../package.json)
+[![Vite](https://img.shields.io/badge/Vite-5.4-646CFF?style=flat-square&logo=vite&logoColor=white)](../vite.config.ts)
+[![CSS Tokens](https://img.shields.io/badge/Styling-CSS%20Tokens-1572B6?style=flat-square&logo=css3&logoColor=white)](../src/tokens/tokens.css)
+[![Live Showcase](https://img.shields.io/badge/Showcase-web--core.eg1.in-059669?style=flat-square)](https://web-core.eg1.in/)
+
 The **EG-Web-Core Library** (`eg-web-core`) provides shared UI components, design tokens, hooks, and client services across the EG1 web ecosystem ([`eg1.in`](https://github.com/EG1DOTIN/eg1.in), [`mchess.eg1.in`](https://github.com/EG1DOTIN/mchess.eg1.in), and [`av.eg1.in`](https://github.com/EG1DOTIN/av.eg1.in)) as reusable, type-safe React 18+ components.
 
 ---
@@ -32,20 +40,25 @@ graph TD
     subgraph DomainLayer["4. Domain Modules"]
         Blog["Blog Engine (BlogList, BlogPostView, MarkdownViewer)"]
         Docs["Docs Viewer (Sidebar and Search)"]
-        Chess["ChessBoard and PGN Viewer (chess.js)"]
-        Simulator["pyEGClamUI Qt Desktop Simulator"]
+        Catalog["ProductGrid, ProductDetail, UpdatesTimeline, ContactForm"]
     end
 
-    subgraph AdminLayer["5. Admin Suite and Security"]
+    subgraph ChartsLayer["5. Charts & Data Visualization"]
+        Charts["BarChart, LineChart, PieChart, Histogram, ScatterPlot, Sparkline"]
+    end
+
+    subgraph AdminLayer["6. Admin Suite and Security"]
         AdminAuthGuard["AdminAuthGuard and AdminLoginForm (2FA Security)"]
-        AdminComponents["DataGrid and StatCard and AdminLayout"]
-        AdminViews["AdminAnalyticsView and AdminMessagesView and AdminBlogEditor"]
+        AdminComponents["DataGrid (Multi-Sort, Filters, Bulk Actions, Export) and StatCard"]
+        AdminViews["AdminLayout, AdminAnalyticsView, AdminMessagesView, AdminBlogEditor"]
     end
 
     CoreLayer --> ServiceLayer
     ServiceLayer --> UILayer
     UILayer --> DomainLayer
+    UILayer --> ChartsLayer
     UILayer --> AdminLayer
+    ChartsLayer --> AdminLayer
 ```
 
 ---
@@ -54,13 +67,15 @@ graph TD
 
 | Document | Focus & Scope | Key Modules / Components Covered |
 | :--- | :--- | :--- |
-| **[Admin Suite](./admin-suite.md)** | Hardened 2FA, lockout defense, generic DataGrid, analytics, inquiries & blog editor | [`adminAuthService.ts`](../src/services/adminAuthService.ts), [`DataGrid.tsx`](../src/components/admin/DataGrid.tsx), [`AdminLayout.tsx`](../src/components/admin/AdminLayout.tsx), [`AdminAnalyticsView.tsx`](../src/components/admin/AdminAnalyticsView.tsx), [`AdminMessagesView.tsx`](../src/components/admin/AdminMessagesView.tsx), [`AdminBlogEditor.tsx`](../src/components/admin/AdminBlogEditor.tsx) |
-| **[Theming & Design Tokens](./theming-and-tokens.md)** | Unified design system & themes | [`tokens.css`](../src/tokens/tokens.css), [`ThemeContext.tsx`](../src/theme/ThemeContext.tsx), `useTheme()` |
-| **[Core Hooks & Services](./hooks-and-services.md)** | Data caching, telemetry, notifications, 2FA admin auth | [`DataCache.ts`](../src/services/DataCache.ts), [`visitorTracker.ts`](../src/services/visitorTracker.ts), [`adminAuthService.ts`](../src/services/adminAuthService.ts), [`useAdminAuth.ts`](../src/hooks/useAdminAuth.ts), [`useNotifications.ts`](../src/hooks/useNotifications.ts) |
-| **[Layout Components](./layout-components.md)** | Navigation, headers, footers, containers | [`Header.tsx`](../src/components/layout/Header.tsx), [`Footer.tsx`](../src/components/layout/Footer.tsx), [`ImageSlider.tsx`](../src/components/layout/ImageSlider.tsx), [`Container.tsx`](../src/components/layout/Container.tsx) |
-| **[UI Primitives](./ui-primitives.md)** | Buttons, badges, dialog modals, smart scroll button, consent controls, procedural SVG icons | [`Modal.tsx`](../src/components/common/Modal.tsx), [`SmartScrollButton.tsx`](../src/components/common/SmartScrollButton.tsx), [`ConsentBanner.tsx`](../src/components/common/ConsentBanner.tsx), [`ConsentControl.tsx`](../src/components/common/ConsentControl.tsx), [`Logo.tsx`](../src/components/common/Logo.tsx), [`SocialIcons.tsx`](../src/components/common/SocialIcons.tsx), [`ThemeToggle.tsx`](../src/components/common/ThemeToggle.tsx), [`NotificationBell.tsx`](../src/components/common/NotificationBell.tsx), [`CacheBuster.tsx`](../src/components/common/CacheBuster.tsx), [`TotemTicker.tsx`](../src/components/common/TotemTicker.tsx), [`Button.tsx`](../src/components/common/Button.tsx), [`Badge.tsx`](../src/components/common/Badge.tsx) |
-| **[Domain Feature Modules](./domain-modules.md)** | Blog engine, Markdown viewer, math CAPTCHA contact form, product showcase & docs viewer | [`BlogList.tsx`](../src/components/content/BlogList.tsx), [`MarkdownViewer.tsx`](../src/components/content/MarkdownViewer.tsx), [`ContactForm.tsx`](../src/components/content/ContactForm.tsx), [`ProductGrid.tsx`](../src/components/content/ProductGrid.tsx), [`ProductDetail.tsx`](../src/components/content/ProductDetail.tsx), [`UpdatesTimeline.tsx`](../src/components/content/UpdatesTimeline.tsx), [`DocsViewer.tsx`](../src/components/content/DocsViewer.tsx) |
-| **[Developer Guide](./DEVELOPER_GUIDE.md)** | Complete developer guide, release procedures, version bumping & CI/CD verification | [`DEVELOPER_GUIDE.md`](./DEVELOPER_GUIDE.md), `run_all_workspace_checks.py` |
+| **[Complete Documentation Handbook](./complete-guide/README.md)** | **Primary Source of Truth:** 11-chapter reference covering every class, method, component, hook, service, chart & DataGrid prop | [`./complete-guide/`](./complete-guide/README.md) |
+| **[Developer & Release Quick Guide](./DEVELOPER_GUIDE.md)** | Contributor workflows, SemVer release procedures & verification commands | [`DEVELOPER_GUIDE.md`](./DEVELOPER_GUIDE.md), [`run_all_checks.py`](../automation-scripts/run_all_checks.py) |
+| **[Admin Suite (Topic Overview)](./admin-suite.md)** | Hardened 2FA, lockout defense, DataGrid, analytics, inquiries & blog editor | [`admin-suite.md`](./admin-suite.md) |
+| **[Charts & Data Visualization (Topic Overview)](./charts.md)** | Zero-dependency responsive SVG charts & inline sparklines | [`charts.md`](./charts.md) |
+| **[Theming & Design Tokens (Topic Overview)](./theming-and-tokens.md)** | Unified design system & themes | [`theming-and-tokens.md`](./theming-and-tokens.md) |
+| **[Core Hooks & Services (Topic Overview)](./hooks-and-services.md)** | Data caching, telemetry, notifications, 2FA admin auth | [`hooks-and-services.md`](./hooks-and-services.md) |
+| **[Layout Components (Topic Overview)](./layout-components.md)** | Navigation, headers, footers, containers | [`layout-components.md`](./layout-components.md) |
+| **[UI Primitives (Topic Overview)](./ui-primitives.md)** | Buttons, badges, dialog modals, smart scroll button, consent controls, procedural SVG icons | [`ui-primitives.md`](./ui-primitives.md) |
+| **[Domain Feature Modules (Topic Overview)](./domain-modules.md)** | Blog engine, Markdown viewer, math CAPTCHA contact form, product showcase & docs viewer | [`domain-modules.md`](./domain-modules.md) |
 
 ---
 

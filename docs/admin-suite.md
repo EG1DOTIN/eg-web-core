@@ -1,5 +1,7 @@
 # Admin Suite — Security, Controls & Management Views
 
+> **Complete Reference:** See [06. Admin Suite & Enhanced DataGrid](./complete-guide/06-admin-suite-and-datagrid.md) for the full API reference including `dataGridUtils` and server-side mode examples.
+
 The **Admin Suite** in `eg-web-core` provides a hardened, three-tier administrative infrastructure, generic data exploration tables, responsive layout shells, and management views for visitor analytics, contact inquiries, and blog article authoring.
 
 ---
@@ -138,7 +140,7 @@ export function ProtectedAdminRoute() {
 ---
 
 ### 3. `DataGrid<T>`
-Generic, high-performance table component supporting multi-type sorting, real-time filtering, page sizing, and one-click CSV export.
+Generic, high-performance table component supporting single and Shift+Click multi-column sorting, global search, per-column filtering (`text`, `select`, `number-range`, `date-range`), row selection with bulk actions, column visibility & density toggles, pinned columns, sticky headers, expandable row details, controlled/server-side mode, 1-click cell copy, CSV/JSON export, and responsive `mobileCardView`.
 
 ```tsx
 import React from 'react';
@@ -189,12 +191,37 @@ export function ProductsTable({ data }: { data: ProductItem[] }) {
 | `exportFileName` | `string` | `'export.csv'` | Downloaded file name |
 | `loading` | `boolean` | `false` | Displays table loading skeleton |
 | `toolbarSlot` | `React.ReactNode` | `undefined` | Custom buttons or filters next to search |
-| `onRowClick` | `(row: T) => void` | `undefined` | Row selection callback |
+| `onRowClick` | `(row: T, index: number) => void` | `undefined` | Row click callback |
+| `multiSort` | `boolean` | `false` | Enables Shift+Click multi-column sorting |
+| `showFilterRow` | `boolean` | Auto | Shows per-column filter inputs (auto-enabled when any column sets `filterable: true`) |
+| `selectable` | `boolean` | `false` | Enables row selection checkboxes |
+| `selectedKeys` | `Array<string \| number>` | `undefined` | Controlled selected row keys |
+| `defaultSelectedKeys` | `Array<string \| number>` | `[]` | Uncontrolled initial selected row keys |
+| `onSelectionChange` | `(keys, rows) => void` | `undefined` | Callback fired when row selection changes |
+| `isRowSelectable` | `(row: T, index: number) => boolean` | All rows | Per-row selection guard |
+| `bulkActionsSlot` | `(rows, clearSelection) => ReactNode` | `undefined` | Action bar rendered when rows are selected |
+| `columnVisibilityToggle` | `boolean` | `false` | Shows Columns visibility popover in toolbar |
+| `stickyHeader` | `boolean` | `false` | Sticks header & filter rows during scroll |
+| `maxHeight` | `string` | `undefined` | Max height for vertical table scroll viewport |
+| `density` | `'compact' \| 'comfortable' \| 'spacious'` | `'comfortable'` | Initial row padding preset |
+| `densityToggle` | `boolean` | `false` | Shows density switcher button in toolbar |
+| `storageKey` | `string` | `undefined` | `localStorage` prefix to persist hidden columns & density |
+| `renderExpandedRow` | `(row: T, index: number) => ReactNode` | `undefined` | Renders expandable detail panel under row |
+| `expandOnRowClick` | `boolean` | `false` | Toggles expansion when clicking row |
+| `defaultExpandedKeys` | `Array<string \| number>` | `[]` | Initial expanded row keys |
+| `exportFormats` | `Array<'csv' \| 'json'>` | `['csv']` | Export button formats |
+| `mobileCardView` | `boolean` | `false` | Stacks table rows into labeled cards on viewports `<= 720px` |
+| `manualPagination` / `manualSorting` / `manualFiltering` | `boolean` | `false` | Disables internal slicing/sorting/filtering for server-side control |
+| `page` / `pageSize` / `totalItems` | `number` | `undefined` | Controlled pagination state & total record count |
+| `onPageChange` / `onPageSizeChange` / `onSortChange` / `onFilterChange` / `onSearchChange` | `Function` | `undefined` | Controlled callbacks for server-side integration |
+
+#### Column Options: `DataGridColumn<T>`
+Columns also support `filterable?: boolean`, `filterType?: 'text' | 'select' | 'number-range' | 'date-range'`, `filterOptions?: string[]`, `filterPlaceholder?: string`, `copyable?: boolean`, `hidden?: boolean`, and `pinned?: 'left' | 'right'`.
 
 ---
 
 ### 4. `StatCard`
-Metric summary card displaying an icon badge, title, formatted value, subtitle, and directional trend indicators (`up`, `down`, `neutral`).
+Metric summary card displaying an icon badge, title, formatted value, subtitle, optional inline `sparkline`, and directional trend indicators (`up`, `down`, `neutral`).
 
 ```tsx
 import React from 'react';
@@ -277,6 +304,7 @@ export function AnalyticsSection() {
 }
 ```
 - **Bucket Pagination**: Supports navigating through historical buckets (`Bucket 1 of 5`) with 1 single document read per page.
+- **Visual Telemetry Charts**: Renders zero-extra-read `LineChart`, `BarChart`, `PieChart` (donut), and `StatCard` `Sparkline` breakdowns derived from the active bucket (`showCharts={true}` by default, collapsible).
 - **16-Field Inspection Modal**: Inspects IP, city, region, country, postal code, ISP/organization, timezone, OS, browser, screen resolution, language, and raw JSON payload.
 
 ---
