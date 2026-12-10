@@ -2,7 +2,7 @@
 
 The **EG-Web-Core Charts Suite** provides zero-dependency, responsive, theme-aware React 18+ SVG charts driven by the centralized `--eg-*` design tokens in [`tokens.css`](../src/tokens/tokens.css).
 
-> **Complete Reference:** See [05. Charts & Data Visualization](./complete-guide/05-charts-and-visualization.md) for full `chartUtils` function signatures and TypeScript contracts, and [CHARTS_AND_DATAGRID_PLAN.md](./progress/CHARTS_AND_DATAGRID_PLAN.md) for the implementation record.
+> **Complete Reference:** See [05. Charts & Data Visualization](./complete-guide/05-charts-and-visualization.md) for full `chartUtils` function signatures and TypeScript contracts, and [release-notes-v1.2.0.md](./progress/release-notes-v1.2.0.md) for the `v1.2.0` release summary.
 
 ---
 
