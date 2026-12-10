@@ -1,39 +1,697 @@
-.eg-datagrid {
+/* ==========================================================================
+   EG-Web-Core DataGrid — Theme-Aware Tokens & Accessible Layout Styles
+   ========================================================================== */
+
+.eg-datagrid-container {
+  display: flex;
+  flex-direction: column;
   width: 100%;
-  background: var(--eg-bg-surface-elevated, #0f172a);
-  border: 1px solid var(--eg-border-subtle, rgba(255, 255, 255, 0.08));
-  border-radius: var(--eg-radius-lg, 12px);
-  overflow: hidden;
-  box-shadow: var(--eg-shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.2));
-  font-family: var(--eg-font-sans, sans-serif);
   box-sizing: border-box;
+  background: var(--eg-bg-surface, #ffffff);
+  border: 1px solid var(--eg-border-default, rgba(0, 0, 0, 0.12));
+  border-radius: var(--eg-radius-lg, 14px);
+  overflow: hidden;
+  box-shadow: var(--eg-shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.08));
+  font-family: var(--eg-font-sans, sans-serif);
+  color: var(--eg-text-primary, #0f172a);
+}
+
+/* Top Toolbar */
+.eg-datagrid-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--eg-space-3, 12px);
+  padding: var(--eg-space-4, 16px);
+  background: var(--eg-bg-surface, #ffffff);
+  border-bottom: 1px solid var(--eg-border-subtle, rgba(0, 0, 0, 0.06));
+}
+
+.eg-datagrid-toolbar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--eg-space-3, 12px);
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.eg-datagrid-toolbar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--eg-space-2, 8px);
+}
+
+/* Search Input */
+.eg-datagrid-search-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+}
+
+.eg-datagrid-search-input {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 8px 36px 8px 36px;
+  background: var(--eg-bg-input, #ffffff);
+  border: 1px solid var(--eg-border-default, rgba(0, 0, 0, 0.12));
+  border-radius: var(--eg-radius-md, 10px);
+  color: var(--eg-text-primary, #0f172a);
+  font-family: inherit;
+  font-size: var(--eg-text-sm, 0.875rem);
+  transition: border-color var(--eg-transition-fast, 150ms),
+    box-shadow var(--eg-transition-fast, 150ms);
+}
+
+.eg-datagrid-search-input::placeholder {
+  color: var(--eg-text-muted, #64748b);
+}
+
+.eg-datagrid-search-input:focus-visible,
+.eg-datagrid-select:focus-visible,
+.eg-datagrid-btn:focus-visible,
+.eg-datagrid-sort-btn:focus-visible,
+.eg-datagrid-filter-input:focus-visible,
+.eg-datagrid-copy-btn:focus-visible,
+.eg-datagrid-chip-clear:focus-visible,
+.eg-datagrid-checkbox:focus-visible {
+  outline: 2px solid var(--eg-border-focus, #10b981);
+  outline-offset: 2px;
+}
+
+.eg-datagrid-search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--eg-text-muted, #64748b);
+}
+
+.eg-datagrid-search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--eg-radius-sm, 6px);
+  background: transparent;
+  color: var(--eg-text-muted, #64748b);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.eg-datagrid-search-clear:hover {
+  background: var(--eg-bg-surface-hover, #f8fafc);
+  color: var(--eg-text-primary, #0f172a);
+}
+
+/* Controls & Buttons (Touch-Friendly >= 44px) */
+.eg-datagrid-pagesize {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--eg-text-xs, 0.8125rem);
+  color: var(--eg-text-muted, #64748b);
+}
+
+.eg-datagrid-select {
+  min-height: 44px;
+  padding: 6px 10px;
+  background: var(--eg-bg-input, #ffffff);
+  border: 1px solid var(--eg-border-default, rgba(0, 0, 0, 0.12));
+  border-radius: var(--eg-radius-sm, 6px);
+  color: var(--eg-text-primary, #0f172a);
+  font-family: inherit;
+  font-size: var(--eg-text-xs, 0.8125rem);
+  cursor: pointer;
+}
+
+.eg-datagrid-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 8px 14px;
+  background: var(--eg-bg-subtle, #f1f5f9);
+  border: 1px solid var(--eg-border-default, rgba(0, 0, 0, 0.12));
+  border-radius: var(--eg-radius-md, 10px);
+  color: var(--eg-text-primary, #0f172a);
+  font-family: inherit;
+  font-size: var(--eg-text-xs, 0.8125rem);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--eg-transition-fast, 150ms),
+    border-color var(--eg-transition-fast, 150ms),
+    opacity var(--eg-transition-fast, 150ms);
+}
+
+.eg-datagrid-btn:hover:not(:disabled) {
+  background: var(--eg-bg-surface-hover, #f8fafc);
+  border-color: var(--eg-border-hover, rgba(0, 0, 0, 0.24));
+}
+
+.eg-datagrid-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.eg-datagrid-btn--sm {
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: var(--eg-radius-sm, 6px);
+}
+
+/* Bulk Action Bar */
+.eg-datagrid-bulkbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--eg-color-emerald-glow, rgba(16, 185, 129, 0.12));
+  border-bottom: 1px solid var(--eg-border-default, rgba(0, 0, 0, 0.12));
+  font-size: var(--eg-text-xs, 0.8125rem);
+}
+
+.eg-datagrid-bulkbar-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  color: var(--eg-text-primary, #0f172a);
+}
+
+.eg-datagrid-bulkbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Active Filter Chips Bar */
+.eg-datagrid-filterchips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--eg-bg-subtle, #f1f5f9);
+  border-bottom: 1px solid var(--eg-border-subtle, rgba(0, 0, 0, 0.06));
+  font-size: var(--eg-text-xs, 0.75rem);
+}
+
+.eg-datagrid-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--eg-radius-pill, 9999px);
+  background: var(--eg-bg-surface, #ffffff);
+  border: 1px solid var(--eg-border-default, rgba(0, 0, 0, 0.12));
+  color: var(--eg-text-primary, #0f172a);
+}
+
+.eg-datagrid-chip-clear {
+  border: none;
+  background: transparent;
+  color: var(--eg-text-muted, #64748b);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 9999px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.eg-datagrid-chip-clear:hover {
+  color: var(--eg-color-crimson, #ef4444);
+}
+
+/* Table Container & Cells */
+.eg-datagrid-scroll {
+  width: 100%;
+  overflow: auto;
 }
 
 .eg-datagrid-table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
+  font-size: var(--eg-text-sm, 0.875rem);
+}
+
+.eg-datagrid-container--sticky .eg-datagrid-thead-row .eg-datagrid-th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--eg-bg-subtle, #f1f5f9);
+}
+
+.eg-datagrid-container--sticky .eg-datagrid-filter-row .eg-datagrid-filter-cell {
+  position: sticky;
+  top: 48px;
+  z-index: 3;
+  background: var(--eg-bg-surface, #ffffff);
+}
+
+/* Density Variants */
+.eg-datagrid-container--compact .eg-datagrid-th {
+  padding: 7px 10px;
+}
+
+.eg-datagrid-container--compact .eg-datagrid-td {
+  padding: 7px 10px;
+  font-size: var(--eg-text-xs, 0.8125rem);
+}
+
+.eg-datagrid-container--spacious .eg-datagrid-th {
+  padding: 14px 18px;
+}
+
+.eg-datagrid-container--spacious .eg-datagrid-td {
+  padding: 16px 18px;
+}
+
+/* Pinned Columns */
+.eg-datagrid-pinned-left,
+.eg-datagrid-pinned-right {
+  position: sticky;
+  z-index: 2;
+  background: var(--eg-bg-surface, #ffffff);
+}
+
+.eg-datagrid-thead-row .eg-datagrid-pinned-left,
+.eg-datagrid-thead-row .eg-datagrid-pinned-right {
+  z-index: 5;
+  background: var(--eg-bg-subtle, #f1f5f9);
+}
+
+.eg-datagrid-pinned-left {
+  box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.12);
+}
+
+.eg-datagrid-pinned-right {
+  right: 0;
+  box-shadow: -2px 0 6px -2px rgba(0, 0, 0, 0.12);
+}
+
+/* Column Visibility Popover */
+.eg-datagrid-popover-wrap {
+  position: relative;
+}
+
+.eg-datagrid-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  min-width: 220px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 10px;
+  border-radius: var(--eg-radius-md, 10px);
+  background: var(--eg-bg-surface-elevated, #ffffff);
+  border: 1px solid var(--eg-border-default, rgba(0, 0, 0, 0.14));
+  box-shadow: var(--eg-shadow-lg, 0 12px 32px rgba(0, 0, 0, 0.16));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.eg-datagrid-popover-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--eg-text-muted, #64748b);
+  padding: 4px 6px 6px;
+  border-bottom: 1px solid var(--eg-border-subtle, rgba(0, 0, 0, 0.08));
+  margin-bottom: 4px;
+}
+
+.eg-datagrid-popover-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: var(--eg-radius-xs, 4px);
+  font-size: var(--eg-text-xs, 0.8125rem);
+  color: var(--eg-text-primary, #0f172a);
+  cursor: pointer;
+}
+
+.eg-datagrid-popover-item:hover {
+  background: var(--eg-bg-surface-hover, #f8fafc);
+}
+
+/* Expandable Row Details */
+.eg-datagrid-expand-th,
+.eg-datagrid-expand-td {
+  width: 44px;
+  text-align: center;
+  padding: 4px 8px;
+}
+
+.eg-datagrid-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  border: none;
+  border-radius: var(--eg-radius-xs, 4px);
+  background: transparent;
+  color: var(--eg-text-secondary, #475569);
+  cursor: pointer;
+  font-size: 13px;
+  transition: transform var(--eg-transition-fast, 150ms),
+    background var(--eg-transition-fast, 150ms);
+}
+
+.eg-datagrid-expand-btn:hover {
+  background: var(--eg-bg-surface-hover, #f8fafc);
+  color: var(--eg-text-primary, #0f172a);
+}
+
+.eg-datagrid-expand-btn:focus-visible {
+  outline: 2px solid var(--eg-border-focus, #10b981);
+  outline-offset: 2px;
+}
+
+.eg-datagrid-expand-btn--open {
+  transform: rotate(90deg);
+}
+
+.eg-datagrid-expanded-row td {
+  padding: 14px 18px;
+  background: var(--eg-bg-subtle, #f1f5f9);
+  border-bottom: 1px solid var(--eg-border-default, rgba(0, 0, 0, 0.1));
+}
+
+.eg-datagrid-thead-row {
+  background: var(--eg-bg-subtle, #f1f5f9);
+  border-bottom: 1px solid var(--eg-border-default, rgba(0, 0, 0, 0.12));
 }
 
 .eg-datagrid-th {
-  padding: 12px 16px;
-  background: var(--eg-bg-subtle, #1e293b);
-  color: var(--eg-text-muted, #94a3b8);
-  font-size: 12px;
+  padding: 10px 14px;
+  color: var(--eg-text-secondary, #475569);
   font-weight: 700;
+  font-size: var(--eg-text-xs, 0.75rem);
   text-transform: uppercase;
-  letter-spacing: 0.6px;
-  border-bottom: 1px solid var(--eg-border-subtle, rgba(255, 255, 255, 0.08));
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  vertical-align: middle;
 }
 
-.eg-datagrid-td {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--eg-border-subtle, rgba(255, 255, 255, 0.06));
-  font-size: 13.5px;
-  color: var(--eg-text-primary, #f8fafc);
+.eg-datagrid-th--sorted {
+  color: var(--eg-color-primary, #10b981);
+}
+
+.eg-datagrid-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 6px;
+  margin: -4px -6px;
+  border: none;
+  border-radius: var(--eg-radius-xs, 4px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.eg-datagrid-sort-btn:hover {
+  background: var(--eg-bg-surface-hover, rgba(0, 0, 0, 0.04));
+}
+
+.eg-datagrid-sort-priority {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background: var(--eg-color-primary, #10b981);
+  color: var(--eg-text-inverse, #ffffff);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* Per-Column Filter Row */
+.eg-datagrid-filter-row {
+  background: var(--eg-bg-surface, #ffffff);
+  border-bottom: 1px solid var(--eg-border-default, rgba(0, 0, 0, 0.12));
+}
+
+.eg-datagrid-filter-cell {
+  padding: 8px 12px;
+  vertical-align: middle;
+}
+
+.eg-datagrid-filter-input {
+  width: 100%;
+  min-width: 84px;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  background: var(--eg-bg-input, #ffffff);
+  border: 1px solid var(--eg-border-default, rgba(0, 0, 0, 0.12));
+  border-radius: var(--eg-radius-xs, 4px);
+  color: var(--eg-text-primary, #0f172a);
+  font-family: inherit;
+  font-size: var(--eg-text-xs, 0.75rem);
+}
+
+.eg-datagrid-filter-range {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.eg-datagrid-filter-range .eg-datagrid-filter-input {
+  min-width: 64px;
+}
+
+/* Table Body Rows */
+.eg-datagrid-tr {
+  border-bottom: 1px solid var(--eg-border-subtle, rgba(0, 0, 0, 0.06));
+  transition: background var(--eg-transition-fast, 150ms);
+}
+
+.eg-datagrid-tr:nth-child(even) {
+  background: var(--eg-bg-subtle, rgba(0, 0, 0, 0.015));
 }
 
 .eg-datagrid-tr:hover {
-  background: var(--eg-bg-surface-hover, rgba(255, 255, 255, 0.03));
+  background: var(--eg-bg-surface-hover, #f8fafc);
 }
 
+.eg-datagrid-tr--selected {
+  background: var(--eg-color-emerald-glow, rgba(16, 185, 129, 0.1)) !important;
+}
+
+.eg-datagrid-tr--clickable {
+  cursor: pointer;
+}
+
+.eg-datagrid-td {
+  padding: 12px 14px;
+  color: var(--eg-text-primary, #0f172a);
+  white-space: normal;
+  word-break: break-word;
+  vertical-align: middle;
+}
+
+.eg-datagrid-cell-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.eg-datagrid-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border-radius: var(--eg-radius-xs, 4px);
+  border: 1px solid var(--eg-border-subtle, rgba(0, 0, 0, 0.08));
+  background: var(--eg-bg-subtle, #f1f5f9);
+  color: var(--eg-text-muted, #64748b);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color var(--eg-transition-fast, 150ms),
+    background var(--eg-transition-fast, 150ms),
+    border-color var(--eg-transition-fast, 150ms);
+}
+
+.eg-datagrid-copy-btn:hover {
+  color: var(--eg-color-primary, #10b981);
+  border-color: var(--eg-color-primary, #10b981);
+}
+
+.eg-datagrid-copy-btn--copied {
+  color: var(--eg-color-primary, #10b981);
+  border-color: var(--eg-color-primary, #10b981);
+}
+
+/* Selection Checkbox Column */
+.eg-datagrid-checkbox-th,
+.eg-datagrid-checkbox-td {
+  width: 48px;
+  text-align: center;
+  padding: 6px 10px;
+}
+
+.eg-datagrid-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -6px;
+  cursor: pointer;
+}
+
+.eg-datagrid-checkbox {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--eg-color-primary, #10b981);
+  cursor: pointer;
+}
+
+/* Loading & Empty States */
+.eg-datagrid-state-td {
+  padding: 36px;
+  text-align: center;
+  color: var(--eg-text-muted, #64748b);
+}
+
+.eg-datagrid-loading-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: var(--eg-text-muted, #64748b);
+}
+
+.eg-datagrid-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--eg-border-default, rgba(0, 0, 0, 0.12));
+  border-top-color: var(--eg-color-primary, #10b981);
+  border-radius: 50%;
+  animation: egDataGridSpin 0.8s linear infinite;
+}
+
+@keyframes egDataGridSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Pagination Footer */
+.eg-datagrid-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--eg-space-3, 12px);
+  padding: var(--eg-space-3, 12px) var(--eg-space-4, 16px);
+  border-top: 1px solid var(--eg-border-subtle, rgba(0, 0, 0, 0.06));
+  background: var(--eg-bg-subtle, #f1f5f9);
+  font-size: var(--eg-text-xs, 0.8125rem);
+  color: var(--eg-text-muted, #64748b);
+}
+
+.eg-datagrid-pagination-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.eg-datagrid-page-indicator {
+  padding: 0 8px;
+  font-weight: 600;
+  color: var(--eg-text-primary, #0f172a);
+}
+
+/* Optional Mobile Stacked Card View */
+@media (max-width: 720px) {
+  .eg-datagrid-container--mobile-cards .eg-datagrid-table thead {
+    display: none;
+  }
+
+  .eg-datagrid-container--mobile-cards .eg-datagrid-table,
+  .eg-datagrid-container--mobile-cards .eg-datagrid-table tbody,
+  .eg-datagrid-container--mobile-cards .eg-datagrid-table tr,
+  .eg-datagrid-container--mobile-cards .eg-datagrid-table td {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .eg-datagrid-container--mobile-cards .eg-datagrid-tr {
+    margin: 10px;
+    width: calc(100% - 20px) !important;
+    border: 1px solid var(--eg-border-default, rgba(0, 0, 0, 0.12));
+    border-radius: var(--eg-radius-md, 10px);
+    background: var(--eg-bg-surface, #ffffff);
+    overflow: hidden;
+  }
+
+  .eg-datagrid-container--mobile-cards .eg-datagrid-td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    text-align: right !important;
+    border-bottom: 1px solid var(--eg-border-subtle, rgba(0, 0, 0, 0.06));
+  }
+
+  .eg-datagrid-container--mobile-cards .eg-datagrid-td:last-child {
+    border-bottom: none;
+  }
+
+  .eg-datagrid-container--mobile-cards .eg-datagrid-td[data-label]::before {
+    content: attr(data-label);
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--eg-text-muted, #64748b);
+    text-align: left;
+    flex-shrink: 0;
+  }
+
+  .eg-datagrid-container--mobile-cards .eg-datagrid-pinned-left,
+  .eg-datagrid-container--mobile-cards .eg-datagrid-pinned-right {
+    position: static;
+    box-shadow: none;
+  }
+}

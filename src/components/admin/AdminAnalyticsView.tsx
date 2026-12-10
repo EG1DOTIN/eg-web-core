@@ -10,6 +10,10 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { StatCard } from './StatCard';
 import { DataGrid, DataGridColumn } from './DataGrid';
 import { Modal } from '../common/Modal';
+import { BarChart } from '../charts/BarChart';
+import { LineChart } from '../charts/LineChart';
+import { PieChart } from '../charts/PieChart';
+import { Sparkline } from '../charts/Sparkline';
 import { useFirebase } from '../../theme/FirebaseContext';
 import './AdminAnalyticsView.css';
 
@@ -50,6 +54,8 @@ export interface AdminAnalyticsViewProps {
   domains?: string[];
   /** Optional custom fetcher override (for custom backends or static previews) */
   customFetcher?: () => Promise<{ meta: AnalyticsMetaState; logs: AnalyticsLogItem[] }>;
+  /** Whether to render telemetry visualization charts above the log table (default: true) */
+  showCharts?: boolean;
   /** Custom wrapper style */
   style?: React.CSSProperties;
   /** Custom class name */
@@ -80,6 +86,7 @@ export const AdminAnalyticsView: React.FC<AdminAnalyticsViewProps> = ({
   collectionName,
   domains,
   customFetcher,
+  showCharts = true,
   style,
   className = '',
 }) => {
@@ -96,6 +103,7 @@ export const AdminAnalyticsView: React.FC<AdminAnalyticsViewProps> = ({
   const [logs, setLogs] = useState<AnalyticsLogItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedDomain, setSelectedDomain] = useState<string>('All Domains');
+  const [chartsExpanded, setChartsExpanded] = useState<boolean>(true);
   const [activeLogModal, setActiveLogModal] = useState<AnalyticsLogItem | null>(null);
   const [modalTab, setModalTab] = useState<'details' | 'json'>('details');
 
@@ -214,6 +222,42 @@ export const AdminAnalyticsView: React.FC<AdminAnalyticsViewProps> = ({
     if (selectedDomain === 'All Domains') return logs;
     return logs.filter((l) => l.appName.toLowerCase().includes(selectedDomain.toLowerCase()));
   }, [logs, selectedDomain]);
+
+  // Derived zero-extra-read visual summaries from the active bucket logs
+  const chartSummaries = useMemo(() => {
+    const byDate = new Map<string, number>();
+    const byPage = new Map<string, number>();
+    const byBrowser = new Map<string, number>();
+
+    for (const log of filteredLogs) {
+      const dayKey = log.timestamp
+        ? new Date(log.timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        : 'Unknown';
+      byDate.set(dayKey, (byDate.get(dayKey) || 0) + 1);
+
+      const pageKey = log.pageVisited || '/';
+      byPage.set(pageKey, (byPage.get(pageKey) || 0) + 1);
+
+      const browserKey = (log.browser || 'Unknown').split(' ')[0] || 'Unknown';
+      byBrowser.set(browserKey, (byBrowser.get(browserKey) || 0) + 1);
+    }
+
+    const timeline = Array.from(byDate.entries())
+      .reverse()
+      .map(([label, value]) => ({ label, value }));
+
+    const topPages = Array.from(byPage.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([label, value]) => ({ label, value }));
+
+    const browsers = Array.from(byBrowser.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([label, value]) => ({ label, value }));
+
+    return { timeline, topPages, browsers };
+  }, [filteredLogs]);
 
   // Column definitions for DataGrid
   const columns: DataGridColumn<AnalyticsLogItem>[] = [
@@ -353,6 +397,18 @@ export const AdminAnalyticsView: React.FC<AdminAnalyticsViewProps> = ({
           value={meta.todayCount}
           subtitle={`Date: ${meta.todayDate}`}
           trend={{ value: 'Active', direction: 'up' }}
+          sparkline={
+            chartSummaries.timeline.length > 1 ? (
+              <Sparkline
+                data={chartSummaries.timeline.map((d) => d.value)}
+                variant="area"
+                width="100%"
+                height={32}
+                color="var(--eg-color-sky, #38bdf8)"
+                ariaLabel="Recent bucket visit trend"
+              />
+            ) : undefined
+          }
           icon={
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
@@ -380,6 +436,55 @@ export const AdminAnalyticsView: React.FC<AdminAnalyticsViewProps> = ({
           iconColor="var(--eg-color-amber, #f59e0b)"
         />
       </div>
+
+      {/* Optional Visual Telemetry Breakdown (Zero extra Firestore reads) */}
+      {showCharts && filteredLogs.length > 0 && (
+        <div className="eg-admin-analytics-view__charts-wrap">
+          <div className="eg-admin-analytics-view__charts-header">
+            <h3 className="eg-admin-analytics-view__charts-title">
+              Bucket Telemetry Breakdown ({filteredLogs.length} records)
+            </h3>
+            <button
+              type="button"
+              onClick={() => setChartsExpanded((prev) => !prev)}
+              className="eg-admin-analytics-view__refresh-btn"
+              aria-expanded={chartsExpanded}
+            >
+              {chartsExpanded ? 'Hide Charts' : 'Show Charts'}
+            </button>
+          </div>
+
+          {chartsExpanded && (
+            <div className="eg-admin-analytics-view__charts-grid">
+              <LineChart
+                title="Visits by Date"
+                subtitle="Current bucket distribution"
+                height={230}
+                showArea
+                showLegend={false}
+                data={chartSummaries.timeline}
+              />
+              <BarChart
+                title="Top Visited Pages"
+                subtitle="Most frequent routes in bucket"
+                layout="horizontal"
+                height={230}
+                showLegend={false}
+                data={chartSummaries.topPages}
+              />
+              <PieChart
+                title="Browser Distribution"
+                subtitle="Detected user agents"
+                variant="donut"
+                height={230}
+                centerValue={filteredLogs.length}
+                centerLabel="Records"
+                data={chartSummaries.browsers}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Main DataGrid Section with Bucket Navigator Toolbar */}
       <DataGrid<AnalyticsLogItem>

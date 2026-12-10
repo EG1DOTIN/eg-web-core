@@ -1,5 +1,7 @@
 # Design Tokens & Theming Engine
 
+> **Complete Reference:** See [01. Theming, Tokens & Firebase Context](./complete-guide/01-theming-and-tokens.md) for the full, up-to-date API reference.
+
 The **EG-Web-Core Theming Engine** provides zero-overhead, highly performant CSS custom properties and dynamic React context providers that unify colors, typography scales, elevation shadows, border radii, and transitions across all EG web applications.
 
 ---

@@ -1,5 +1,7 @@
 # Domain Feature Modules Documentation
 
+> **Complete Reference:** See [04. Content & Domain Modules](./complete-guide/04-content-and-domain-modules.md) for the full, up-to-date API reference.
+
 This document covers the domain-specific application modules, blog engine, Markdown renderers, contact systems, product showcases, and interactive application simulators provided by `eg-web-core`.
 
 ---

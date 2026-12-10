@@ -18,6 +18,8 @@ export interface StatCardProps {
         direction: 'up' | 'down' | 'neutral';
         label?: string;
     };
+    /** Optional sparkline or inline visualization rendered above the footer row */
+    sparkline?: React.ReactNode;
     /** Optional click handler (makes card interactive) */
     onClick?: () => void;
     /** Custom wrapper style */
