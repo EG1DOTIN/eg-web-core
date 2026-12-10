@@ -189,8 +189,9 @@ firebase deploy --only hosting
 ```
 
 ### 3. Automated GitHub Actions CI/CD Pipelines
-- **Showcase Deployment** (`.github/workflows/deploy-showcase.yml`): Runs quality checks, builds `dist-site/`, and automatically deploys to `https://web-core.eg1.in/` on every merge to `main`.
-- **npm Registry Release** (`.github/workflows/publish-npm.yml`): Automatically builds `dist/` and runs `npm publish` whenever a new Git release tag (e.g. `v1.0.0`) is published.
+- **CI Quality Checks** (`.github/workflows/ci.yml`): Runs automated export, link, token, security, and TypeScript/Vite build checks on pushes and PRs.
+- **Showcase Deployment** (`.github/workflows/firebase-hosting-merge.yml` & `.github/workflows/firebase-hosting-pull-request.yml`): Builds `dist-site/` and deploys PR previews and production updates to `https://web-core.eg1.in/` on merge to `main`.
+- **npm Registry Releases:** Published interactively via terminal (`npm publish --access public`) with 2FA verification.
 
 ---
 
