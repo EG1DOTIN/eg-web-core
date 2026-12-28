@@ -15,6 +15,7 @@ import { LineChart } from '../charts/LineChart';
 import { PieChart } from '../charts/PieChart';
 import { Sparkline } from '../charts/Sparkline';
 import { useFirebase } from '../../theme/FirebaseContext';
+import { getTodayDateString } from '../../services/visitorTracker';
 import './AdminAnalyticsView.css';
 
 export interface AnalyticsLogItem {
@@ -62,11 +63,6 @@ export interface AdminAnalyticsViewProps {
   className?: string;
 }
 
-function getTodayIsoDate(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 /**
  * Comprehensive visitor telemetry analytics dashboard with bucket pagination and detail modal.
  *
@@ -95,7 +91,7 @@ export const AdminAnalyticsView: React.FC<AdminAnalyticsViewProps> = ({
   const [meta, setMeta] = useState<AnalyticsMetaState>({
     totalVisitors: 0,
     todayCount: 0,
-    todayDate: getTodayIsoDate(),
+    todayDate: getTodayDateString(),
     currentPage: 1,
   });
   const [bucketPage, setBucketPage] = useState<number>(1);
@@ -136,7 +132,7 @@ export const AdminAnalyticsView: React.FC<AdminAnalyticsViewProps> = ({
         const m = metaSnap.data() || {};
         totalCount = m.totalVisitors || 0;
         maxBucket = m.currentPage || 1;
-        const todayStr = getTodayIsoDate();
+        const todayStr = getTodayDateString();
         todayCount = m.todayDate === todayStr ? m.todayCount || 0 : 0;
         setMeta({
           totalVisitors: totalCount,
@@ -208,7 +204,6 @@ export const AdminAnalyticsView: React.FC<AdminAnalyticsViewProps> = ({
   const handleBucketChange = (newBucketPage: number) => {
     const clamped = Math.max(1, Math.min(newBucketPage, totalBuckets));
     setBucketPage(clamped);
-    loadAnalytics(clamped);
   };
 
   // Domain options and filtering

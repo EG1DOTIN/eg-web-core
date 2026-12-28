@@ -44,8 +44,10 @@ export interface AdminLoginAttempt {
 }
 
 export interface AdminAuthConfig {
-  /** Array of authorized Google email addresses. If empty or undefined, any valid Google account is allowed. */
+  /** Array of authorized Google email addresses. If empty or undefined, access is denied unless `allowAnyGoogleAccount` is explicitly set to `true`. */
   allowedEmails?: string[];
+  /** Explicit opt-in allowing any valid Google account when `allowedEmails` is omitted (default: false). */
+  allowAnyGoogleAccount?: boolean;
   /** Salt string for PIN hashing (default: 'EG_ADMIN_SALT_2026') */
   pinSalt?: string;
   /** Maximum consecutive failed attempts allowed before triggering lockout (default: 3) */
@@ -96,20 +98,72 @@ export async function computePinHash(pin: string, salt: string = DEFAULT_PIN_SAL
 }
 
 /**
+ * Computes a key-stretched PBKDF2-HMAC-SHA-256 hash of a PIN using the browser Web Crypto API.
+ * Recommended for new administrative credential provisioning.
+ *
+ * @param pin Raw numeric PIN string
+ * @param salt Secret salt string
+ * @param iterations PBKDF2 iteration count (default: 100000)
+ * @returns Hex-encoded derived key string (lowercase)
+ *
+ * @example
+ * ```ts
+ * const hash = await computePinHashPBKDF2('1234567890123456', 'MY_SALT');
+ * ```
+ */
+export async function computePinHashPBKDF2(
+  pin: string,
+  salt: string = DEFAULT_PIN_SALT,
+  iterations = 100000
+): Promise<string> {
+  if (typeof window === 'undefined' || !window.crypto || !window.crypto.subtle) {
+    throw new Error('[eg-web-core] Web Crypto API is unavailable in this environment.');
+  }
+  const encoder = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey('raw', encoder.encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const derivedBits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: encoder.encode(salt),
+      iterations,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256
+  );
+  return Array.from(new Uint8Array(derivedBits))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/**
+ * Constant-time string comparison to reduce timing side-channel differences.
+ */
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/**
  * Fetches client public IP address with a graceful 3-second abort timeout.
  * Returns 'unknown' if offline or network blocked.
  */
 export async function getClientIP(): Promise<string> {
   if (typeof window === 'undefined') return 'unknown';
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 3000);
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
     const response = await fetch('https://api.ipify.org?format=json', { signal: controller.signal });
-    clearTimeout(timeoutId);
     const data = await response.json();
     return data.ip || 'unknown';
   } catch {
     return 'unknown';
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -324,17 +378,25 @@ export async function logAdminLoginAttempt(
 
       const pageRef = db.collection(collName).doc(`page_${currentPage}`);
       const fb = (window as any).firebase;
+      const entry = {
+        ...attempt,
+        timestamp: attempt.timestamp || new Date().toISOString(),
+      };
+
+      let logsPayload: any;
+      if (fb?.firestore?.FieldValue?.arrayUnion) {
+        logsPayload = fb.firestore.FieldValue.arrayUnion(entry);
+      } else {
+        const pageSnap = await transaction.get(pageRef);
+        const existingLogs = pageSnap?.exists && Array.isArray(pageSnap.data()?.logs) ? pageSnap.data().logs : [];
+        logsPayload = [...existingLogs, entry];
+      }
 
       transaction.set(
         pageRef,
         {
           pageNum: currentPage,
-          logs: fb?.firestore?.FieldValue?.arrayUnion
-            ? fb.firestore.FieldValue.arrayUnion({
-                ...attempt,
-                timestamp: attempt.timestamp || new Date().toISOString(),
-              })
-            : [{ ...attempt, timestamp: attempt.timestamp || new Date().toISOString() }],
+          logs: logsPayload,
         },
         { merge: true }
       );
@@ -435,7 +497,7 @@ export async function signInWithGooglePopup(config: AdminAuthConfig = {}): Promi
     throw new Error('No user profile received from Google Authentication.');
   }
 
-  // 3. Email whitelist check
+  // 3. Email whitelist check (fail-closed unless allowAnyGoogleAccount is explicitly enabled)
   const allowed = config.allowedEmails;
   if (allowed && allowed.length > 0) {
     const isAllowed = allowed.some((email) => email.toLowerCase() === user.email.toLowerCase());
@@ -446,6 +508,12 @@ export async function signInWithGooglePopup(config: AdminAuthConfig = {}): Promi
       await recordAdminFailedAttempt(ip, user.email, 'fail_unauthorized', config);
       throw new Error(`Unauthorized account (${user.email}). Access to this administrative portal is restricted.`);
     }
+  } else if (!config.allowAnyGoogleAccount) {
+    await auth.signOut();
+    clearAdminSession(config.sessionKey);
+    throw new Error(
+      'No authorized administrator emails are configured. Set allowedEmails or explicitly enable allowAnyGoogleAccount.'
+    );
   }
 
   return {
@@ -492,7 +560,7 @@ export async function verifyAdminPin(
 
   // Case A: Provided local expected hash
   if (config.expectedPinHash) {
-    isMatch = config.expectedPinHash.toLowerCase() === enteredHash.toLowerCase();
+    isMatch = timingSafeEqual(config.expectedPinHash.toLowerCase(), enteredHash.toLowerCase());
   } else {
     // Case B: Firestore lookup in securityCollection / user.uid
     try {
@@ -502,13 +570,13 @@ export async function verifyAdminPin(
 
       if (docSnap.exists) {
         const storedHash = (docSnap.data()?.pinHash || '').toLowerCase();
-        isMatch = storedHash === enteredHash.toLowerCase();
+        isMatch = timingSafeEqual(storedHash, enteredHash.toLowerCase());
       } else {
         // Fallback: Check if there's a global config document or master hash
         const globalSnap = await db.collection(collName).doc('config').get();
         if (globalSnap.exists) {
           const globalHash = (globalSnap.data()?.pinHash || '').toLowerCase();
-          isMatch = globalHash === enteredHash.toLowerCase();
+          isMatch = timingSafeEqual(globalHash, enteredHash.toLowerCase());
         }
       }
     } catch (err: any) {

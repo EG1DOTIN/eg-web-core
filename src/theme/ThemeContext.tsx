@@ -25,9 +25,65 @@ export const ThemeContext = createContext<ThemeContextValue | undefined>(undefin
 
 export interface ThemeProviderProps {
   children: React.ReactNode;
-  defaultTheme?: EgTheme;
+  /** Initial theme preset or `'system'` to follow OS color scheme (default: `'light-gray'`). */
+  defaultTheme?: EgTheme | 'system';
   storageKey?: string;
   allowedThemes?: EgTheme[];
+  /** Optional additional localStorage keys to mirror `'dark' | 'light'` state into. */
+  syncStorageKeys?: string[];
+  /** Optional callback fired whenever the active theme changes. */
+  onThemeChange?: (theme: EgTheme, isDark: boolean) => void;
+}
+
+/**
+ * Detects whether the user's operating system prefers a dark color scheme.
+ * Subscribes to live `prefers-color-scheme` changes with automatic cleanup.
+ *
+ * @returns `'dark'` or `'light'` matching the current OS color preference
+ *
+ * @example
+ * ```tsx
+ * const osScheme = usePrefersColorScheme();
+ * ```
+ */
+export function usePrefersColorScheme(): 'dark' | 'light' {
+  const getPreferred = (): 'dark' | 'light' => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return 'light';
+    }
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  };
+
+  const [scheme, setScheme] = useState<'dark' | 'light'>(getPreferred);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = (e: MediaQueryListEvent) => setScheme(e.matches ? 'dark' : 'light');
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', handler);
+      return () => mq.removeEventListener('change', handler);
+    }
+    mq.addListener(handler);
+    return () => mq.removeListener(handler);
+  }, []);
+
+  return scheme;
+}
+
+function resolveDefaultTheme(defaultTheme: EgTheme | 'system', allowedThemes: EgTheme[]): EgTheme {
+  if (defaultTheme !== 'system') return defaultTheme;
+  const prefersDark =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches;
+  if (prefersDark) {
+    if (allowedThemes.includes('dark')) return 'dark';
+    if (allowedThemes.includes('slate-dark')) return 'slate-dark';
+  }
+  if (allowedThemes.includes('light')) return 'light';
+  if (allowedThemes.includes('light-gray')) return 'light-gray';
+  return allowedThemes[0] || 'light-gray';
 }
 
 /**
@@ -52,9 +108,11 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   defaultTheme = 'light-gray',
   storageKey = STORAGE_KEY,
   allowedThemes = THEMES,
+  syncStorageKeys,
+  onThemeChange,
 }) => {
   const [theme, setThemeState] = useState<EgTheme>(() => {
-    if (typeof window === 'undefined') return defaultTheme;
+    if (typeof window === 'undefined') return defaultTheme === 'system' ? 'light-gray' : defaultTheme;
     try {
       const stored = localStorage.getItem(storageKey);
       if (stored && allowedThemes.includes(stored as EgTheme)) {
@@ -63,7 +121,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     } catch {
       // Fallback
     }
-    return defaultTheme;
+    return resolveDefaultTheme(defaultTheme, allowedThemes);
   });
 
   const checkIsDark = (t: EgTheme): boolean => {
@@ -88,14 +146,19 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
 
     try {
       localStorage.setItem(storageKey, targetTheme);
-      // Synchronize mchess_theme key if on mchess platform
-      if (storageKey === 'mchess_theme' || targetTheme === 'dark' || targetTheme === 'light') {
-        localStorage.setItem('mchess_theme', isTargetDark ? 'dark' : 'light');
+      if (syncStorageKeys && syncStorageKeys.length > 0) {
+        syncStorageKeys.forEach((key) => {
+          localStorage.setItem(key, isTargetDark ? 'dark' : 'light');
+        });
       }
     } catch {
       // Ignore
     }
-  }, [storageKey]);
+
+    if (onThemeChange) {
+      onThemeChange(targetTheme, isTargetDark);
+    }
+  }, [storageKey, syncStorageKeys, onThemeChange]);
 
   useEffect(() => {
     applyTheme(theme);
@@ -162,13 +225,17 @@ export const useTheme = (): ThemeContextValue => {
 /**
  * Raw JS string to place inside <head><script> to avoid Flash of Unstyled Content (FOUC).
  */
-export const getFoucPreventScript = (storageKey = STORAGE_KEY, defaultTheme = 'light-gray'): string => `
+export const getFoucPreventScript = (storageKey = STORAGE_KEY, defaultTheme: EgTheme | 'system' = 'light-gray'): string => `
 (function() {
   try {
-    var saved = localStorage.getItem('${storageKey}') || '${defaultTheme}';
+    var fallback = ${JSON.stringify(defaultTheme)};
+    if (fallback === 'system') {
+      fallback = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    var saved = localStorage.getItem(${JSON.stringify(storageKey)}) || fallback;
     document.documentElement.setAttribute('data-theme', saved);
   } catch (e) {
-    document.documentElement.setAttribute('data-theme', '${defaultTheme}');
+    document.documentElement.setAttribute('data-theme', ${JSON.stringify(defaultTheme === 'system' ? 'light-gray' : defaultTheme)});
   }
 })();
 `.trim();

@@ -19,8 +19,11 @@ Renders raw Markdown strings or external `.md` files with YAML frontmatter extra
 | `onBack` / `backLabel` | `() => void` / `string` | `'Back'` | Optional back button above article |
 | `showShare` / `shareUrl` | `boolean` / `string` | `true` | Enables `ShareModal` button |
 | `showRaw` | `boolean` | `true` | Enables raw Markdown view & copy modal |
-| `showToc` | `boolean` | `false` | Renders extracted `H2`/`H3` Table of Contents |
+| `showToc` | `boolean` | `false` | Renders extracted `H2`/`H3` Table of Contents (uses shared `extractTocHeadings()`, skipping fenced code blocks and deduplicating repeated slugs) |
+| `showReadingProgress` | `boolean` | `false` | Displays a sticky top scroll progress bar |
 | `headerExtra` / `footerExtra` | `React.ReactNode` | `undefined` | Custom slots before/after article body |
+
+> **Print Styling:** `src/styles/markdown.css` includes `@media print` rules that automatically hide headers, footers, sidebars, copy buttons, consent banners, toasts, and reading progress bars while expanding overflow wrappers for clean PDF/paper output.
 
 ### `normalizeMarkdown(md: string): string`
 Utility function exported alongside `MarkdownViewer` that strips legacy MS Office conditional comments and normalizes markdown formatting outside fenced code blocks.
@@ -53,7 +56,7 @@ export function GuidePage() {
 
 ## 2. `DocsViewer`
 
-Multi-document knowledge base explorer with categorized collapsible sidebar, live fuzzy search, auto-generated `"On This Page"` TOC, breadcrumb navigation, raw Markdown modal, copy action, and mobile drawer.
+Multi-document knowledge base explorer with categorized collapsible sidebar, live fuzzy search, auto-generated `"On This Page"` TOC (with `IntersectionObserver` scroll spy and code-block-safe deduplicated slugs), optional URL deep-linking (`?doc=<id>`), optional reading progress bar, breadcrumb navigation, raw Markdown modal, copy action, and mobile drawer.
 
 ### `DocsViewerProps` & `DocArticle`
 ```ts
@@ -69,6 +72,10 @@ export interface DocArticle {
 export interface DocsViewerProps {
   articles: DocArticle[];
   defaultArticleId?: string;
+  /** Sync active article ID with URL query parameter (`?doc=<id>`) (default: false) */
+  syncUrl?: boolean;
+  /** Show a thin sticky reading progress bar at the top of the viewport (default: false) */
+  showReadingProgress?: boolean;
   className?: string;
   style?: React.CSSProperties;
 }
@@ -241,7 +248,7 @@ Anti-spam inquiry form with arithmetic CAPTCHA, dual local + cloud rate limiting
 | `requireContactNumber` | `boolean` | `true` | Makes phone/contact input required |
 | `enableCaptcha` / `lazyCaptcha` | `boolean` | `true` / `true` | Arithmetic bot check (mounts on input focus when lazy) |
 | `rateLimitHours` / `rateLimitKey` | `number` / `string` | `24` / `'lastMessageTime'` | Sliding rate-limit window (`0` disables) |
-| `allowLocalhostBypass` | `boolean` | `true` | Bypasses rate limiting on `localhost` |
+| `allowLocalhostBypass` | `boolean` | `false` | Bypasses rate limiting on `localhost` / `127.0.0.1` / `[::1]` |
 | `firestoreCollection` / `analyticsCollection` | `string` | `'messages'` / `'visitor_analytics'` | Firestore targets |
 | `db` / `firebaseConfig` / `appName` | Various | From `FirebaseProvider` | Firebase overrides |
 | `transformPayload` | `(payload) => Record<string, any>` | `undefined` | Custom Firestore document mapper |

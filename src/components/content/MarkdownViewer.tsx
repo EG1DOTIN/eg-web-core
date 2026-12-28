@@ -2,8 +2,8 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { marked } from 'marked';
 import { Badge } from '../common/Badge';
 import { ShareModal } from '../common/ShareModal';
-import { sanitizeHtml } from '../../services/sanitizer';
-import { enhanceMarkdownContainer, parseMarkdownToHtml } from '../../services/markdownEnhancer';
+import { sanitizeHtml, sanitizeUrl } from '../../services/sanitizer';
+import { enhanceMarkdownContainer, parseMarkdownToHtml, extractTocHeadings, parseFrontmatter } from '../../services/markdownEnhancer';
 import './MarkdownViewer.css';
 
 export interface MarkdownMetadata {
@@ -61,6 +61,8 @@ export interface MarkdownViewerProps {
   showRaw?: boolean;
   /** Whether to extract and display Table of Contents (default: false) */
   showToc?: boolean;
+  /** Whether to show a thin sticky reading progress bar at the top of the viewport (default: false) */
+  showReadingProgress?: boolean;
   /** Custom header elements slot */
   headerExtra?: React.ReactNode;
   /** Custom footer elements slot */
@@ -69,43 +71,6 @@ export interface MarkdownViewerProps {
   className?: string;
   /** Optional custom inline styles */
   style?: React.CSSProperties;
-}
-
-/**
- * Parses YAML frontmatter headers (e.g. `--- \n title: ... \n ---`) from Markdown text.
- */
-function parseFrontmatter(raw: string): { meta: Record<string, any>; body: string } {
-  if (!raw) return { meta: {}, body: '' };
-  const match = raw.match(/^---\s*[\r\n]+([\s\S]*?)[\r\n]+---\s*[\r\n]*([\s\S]*)$/);
-  if (!match) return { meta: {}, body: raw };
-
-  const yamlContent = match[1];
-  const markdownBody = match[2];
-  const meta: Record<string, any> = {};
-
-  yamlContent.split(/\r?\n/).forEach((line) => {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) return;
-
-    const colonIdx = line.indexOf(':');
-    if (colonIdx === -1) return;
-
-    const key = line.slice(0, colonIdx).trim();
-    let val: any = line.slice(colonIdx + 1).trim();
-
-    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-      val = val.slice(1, -1);
-    } else if (val.startsWith('[') && val.endsWith(']')) {
-      val = val
-        .slice(1, -1)
-        .split(',')
-        .map((s: string) => s.trim().replace(/^["']|["']$/g, ''))
-        .filter(Boolean);
-    }
-    meta[key] = val;
-  });
-
-  return { meta, body: markdownBody };
 }
 
 /**
@@ -206,6 +171,7 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
   shareUrl,
   showRaw = true,
   showToc = false,
+  showReadingProgress = false,
   headerExtra,
   footerExtra,
   className = '',
@@ -217,7 +183,21 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
   const [shareOpen, setShareOpen] = useState(false);
   const [rawModalOpen, setRawModalOpen] = useState(false);
   const [rawCopied, setRawCopied] = useState(false);
+  const [readingProgress, setReadingProgress] = useState(0);
   const bodyRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showReadingProgress || typeof window === 'undefined') return;
+    const onScroll = () => {
+      const docEl = document.documentElement;
+      const scrollTop = window.scrollY || docEl.scrollTop;
+      const maxScroll = Math.max(1, docEl.scrollHeight - window.innerHeight);
+      setReadingProgress(Math.min(100, Math.max(0, (scrollTop / maxScroll) * 100)));
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [showReadingProgress]);
 
   // Fetch from URL if provided and content not directly supplied
   useEffect(() => {
@@ -374,22 +354,10 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
     return parseMarkdownToHtml(cleanMarkdownBody);
   }, [cleanMarkdownBody]);
 
-  // Table of Contents extraction (H2 & H3)
+  // Table of Contents extraction (H2 & H3, skipping fenced code blocks and reusing slugify)
   const toc = useMemo(() => {
     if (!showToc || !cleanMarkdownBody) return [];
-    const lines = cleanMarkdownBody.split('\n');
-    const items: Array<{ level: number; text: string; id: string }> = [];
-
-    lines.forEach((line) => {
-      if (line.startsWith('## ') || line.startsWith('### ')) {
-        const level = line.startsWith('## ') ? 2 : 3;
-        const text = line.replace(/^#{2,3}\s+/, '').trim();
-        const id = text.toLowerCase().replace(/[^\w]+/g, '-');
-        items.push({ level, text, id });
-      }
-    });
-
-    return items;
+    return extractTocHeadings(cleanMarkdownBody, [2, 3]);
   }, [showToc, cleanMarkdownBody]);
 
   // Enhance code blocks with GitHub Dark header and copy button, Mermaid diagrams, and headings with IDs
@@ -456,6 +424,27 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
         ...style,
       }}
     >
+      {showReadingProgress && (
+        <div
+          className="eg-reading-progress"
+          role="progressbar"
+          aria-valuenow={Math.round(readingProgress)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Reading progress"
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            height: '3px',
+            width: `${readingProgress}%`,
+            background: 'var(--eg-color-primary, #10b981)',
+            zIndex: 10000,
+            transition: 'width 80ms linear',
+            pointerEvents: 'none',
+          }}
+        />
+      )}
       {/* Top Navigation Row */}
       <div
         style={{
@@ -630,7 +619,7 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({
           }}
         >
           <img
-            src={resolvedImageUrl}
+            src={sanitizeUrl(resolvedImageUrl)}
             alt={resolvedTitle || 'Featured'}
             style={{ width: '100%', height: 'auto', display: 'block', objectFit: 'contain' }}
             onError={(e) => {

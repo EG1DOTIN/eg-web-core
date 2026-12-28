@@ -44,6 +44,32 @@ export const ConsentBanner: React.FC<ConsentBannerProps> = ({
   const [visible, setVisible] = useState(false);
   const activeStorageKey = storageKey || CONSENT_STORAGE_KEY;
 
+  const handleConsent = React.useCallback((consent: 'granted' | 'denied') => {
+    try {
+      localStorage.setItem(activeStorageKey, consent);
+      if (activeStorageKey !== CONSENT_STORAGE_KEY) {
+        localStorage.setItem(CONSENT_STORAGE_KEY, consent);
+      }
+      localStorage.setItem('analytics_consent', consent);
+
+      if (consent === 'denied') {
+        localStorage.setItem('analytics_optout', 'true');
+        sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      } else {
+        localStorage.removeItem('analytics_optout');
+      }
+    } catch {
+      // Storage unavailable
+    }
+    setVisible(false);
+    window.dispatchEvent(new CustomEvent('analytics_consent_changed', { detail: consent }));
+    window.dispatchEvent(new CustomEvent('eg_consent_changed', { detail: consent }));
+    if (onConsentChange) onConsentChange(consent);
+  }, [activeStorageKey, onConsentChange]);
+
+  const handleConsentRef = React.useRef(handleConsent);
+  handleConsentRef.current = handleConsent;
+
   useEffect(() => {
     try {
       const stored =
@@ -72,13 +98,14 @@ export const ConsentBanner: React.FC<ConsentBannerProps> = ({
     window.addEventListener('analytics_consent_changed', handleExternalChange as EventListener);
 
     // Global helper for programmatic interaction
+    let trackerApi: Record<string, () => void> | undefined;
     if (typeof window !== 'undefined') {
-      const trackerApi = {
+      trackerApi = {
         showConsentBanner: () => {
           window.dispatchEvent(new CustomEvent('show_consent_banner'));
         },
-        grantConsent: () => handleConsent('granted'),
-        denyConsent: () => handleConsent('denied'),
+        grantConsent: () => handleConsentRef.current('granted'),
+        denyConsent: () => handleConsentRef.current('denied'),
       };
       (window as any).AnalyticsTracker = trackerApi;
     }
@@ -86,31 +113,11 @@ export const ConsentBanner: React.FC<ConsentBannerProps> = ({
     return () => {
       window.removeEventListener('show_consent_banner', handleReopen);
       window.removeEventListener('analytics_consent_changed', handleExternalChange as EventListener);
+      if (typeof window !== 'undefined' && (window as any).AnalyticsTracker === trackerApi) {
+        delete (window as any).AnalyticsTracker;
+      }
     };
   }, [activeStorageKey]);
-
-  const handleConsent = (consent: 'granted' | 'denied') => {
-    try {
-      localStorage.setItem(activeStorageKey, consent);
-      if (activeStorageKey !== CONSENT_STORAGE_KEY) {
-        localStorage.setItem(CONSENT_STORAGE_KEY, consent);
-      }
-      localStorage.setItem('analytics_consent', consent);
-
-      if (consent === 'denied') {
-        localStorage.setItem('analytics_optout', 'true');
-        sessionStorage.removeItem(SESSION_STORAGE_KEY);
-      } else {
-        localStorage.removeItem('analytics_optout');
-      }
-    } catch {
-      // Storage unavailable
-    }
-    setVisible(false);
-    window.dispatchEvent(new CustomEvent('analytics_consent_changed', { detail: consent }));
-    window.dispatchEvent(new CustomEvent('eg_consent_changed', { detail: consent }));
-    if (onConsentChange) onConsentChange(consent);
-  };
 
   if (!visible) return null;
 

@@ -30,8 +30,10 @@ export interface AdminLoginAttempt {
     timestamp?: string;
 }
 export interface AdminAuthConfig {
-    /** Array of authorized Google email addresses. If empty or undefined, any valid Google account is allowed. */
+    /** Array of authorized Google email addresses. If empty or undefined, access is denied unless `allowAnyGoogleAccount` is explicitly set to `true`. */
     allowedEmails?: string[];
+    /** Explicit opt-in allowing any valid Google account when `allowedEmails` is omitted (default: false). */
+    allowAnyGoogleAccount?: boolean;
     /** Salt string for PIN hashing (default: 'EG_ADMIN_SALT_2026') */
     pinSalt?: string;
     /** Maximum consecutive failed attempts allowed before triggering lockout (default: 3) */
@@ -69,6 +71,21 @@ export declare const LOGS_PER_BUCKET_DOC = 18;
  * ```
  */
 export declare function computePinHash(pin: string, salt?: string): Promise<string>;
+/**
+ * Computes a key-stretched PBKDF2-HMAC-SHA-256 hash of a PIN using the browser Web Crypto API.
+ * Recommended for new administrative credential provisioning.
+ *
+ * @param pin Raw numeric PIN string
+ * @param salt Secret salt string
+ * @param iterations PBKDF2 iteration count (default: 100000)
+ * @returns Hex-encoded derived key string (lowercase)
+ *
+ * @example
+ * ```ts
+ * const hash = await computePinHashPBKDF2('1234567890123456', 'MY_SALT');
+ * ```
+ */
+export declare function computePinHashPBKDF2(pin: string, salt?: string, iterations?: number): Promise<string>;
 /**
  * Fetches client public IP address with a graceful 3-second abort timeout.
  * Returns 'unknown' if offline or network blocked.

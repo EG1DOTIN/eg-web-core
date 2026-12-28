@@ -1,6 +1,6 @@
 # EG-Web-Core Library
 
-[![Version](https://img.shields.io/badge/version-v1.2.0-10b981?style=flat-square)](./package.json)
+[![Version](https://img.shields.io/badge/version-v1.3.0-10b981?style=flat-square)](./package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square)](./LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white)](./tsconfig.json)
 [![React](https://img.shields.io/badge/React-18%2B-087ea4?style=flat-square&logo=react&logoColor=white)](./package.json)

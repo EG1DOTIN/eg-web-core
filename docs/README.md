@@ -1,6 +1,6 @@
 # EG-Web-Core Library — Developer Documentation & Guide
 
-[![Version](https://img.shields.io/badge/version-v1.2.0-10b981?style=flat-square)](../package.json)
+[![Version](https://img.shields.io/badge/version-v1.3.0-10b981?style=flat-square)](../package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square)](../LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white)](../tsconfig.json)
 [![React](https://img.shields.io/badge/React-18%2B-087ea4?style=flat-square&logo=react&logoColor=white)](../package.json)
@@ -68,6 +68,7 @@ graph TD
 | Document | Focus & Scope | Key Modules / Components Covered |
 | :--- | :--- | :--- |
 | **[Complete Documentation Handbook](./complete-guide/README.md)** | **Primary Source of Truth:** 11-chapter reference covering every class, method, component, hook, service, chart & DataGrid prop | [`./complete-guide/`](./complete-guide/README.md) |
+| **[Release Notes (v1.3.0)](./progress/release-notes-v1.3.0.md)** | Security hardening, bug fixes, bundle optimizations, unit tests & new UI primitives | [`release-notes-v1.3.0.md`](./progress/release-notes-v1.3.0.md) |
 | **[Developer & Release Quick Guide](./DEVELOPER_GUIDE.md)** | Contributor workflows, SemVer release procedures & verification commands | [`DEVELOPER_GUIDE.md`](./DEVELOPER_GUIDE.md), [`run_all_checks.py`](../automation-scripts/run_all_checks.py) |
 | **[Admin Suite (Topic Overview)](./admin-suite.md)** | Hardened 2FA, lockout defense, DataGrid, analytics, inquiries & blog editor | [`admin-suite.md`](./admin-suite.md) |
 | **[Charts & Data Visualization (Topic Overview)](./charts.md)** | Zero-dependency responsive SVG charts & inline sparklines | [`charts.md`](./charts.md) |
@@ -133,6 +134,8 @@ export function App() {
 # Inside eg-web-core/
 npm install          # Install dependencies
 npm run build        # Build library bundle (ESM, CJS, Types, CSS)
+npm test             # Run Node built-in unit tests (tests/*.test.mjs)
+npm run build:site   # Build showcase & docs portal (dist-site/)
 npm run dev          # Launch interactive playground at http://localhost:5173
 ```
 

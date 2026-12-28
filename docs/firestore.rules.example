@@ -32,9 +32,15 @@ service cloud.firestore {
     }
 
     match /visitor_analytics/{document} {
-      // Allow anonymous visitors to append their session record to the bucket page
-      // without being able to read or inspect other visitors' telemetry records
+      // Allow anonymous visitors to append their session record to paginated bucket docs
       allow create, update: if document.matches('^page_[0-9]+$');
+      // Allow cloud contact rate-limit marker docs used by `contactService.ts`
+      // (`get` only to prevent collection listing/enumeration; stores only hashed keys & timestamps).
+      allow get: if document.matches('^c_rl_(hw|hwcore|dev|em|ph)_[a-zA-Z0-9]+$');
+      allow create, update: if document.matches('^c_rl_(hw|hwcore|dev|em|ph)_[a-zA-Z0-9]+$')
+        && request.resource.data.keys().hasAll(['timestamp', 'type'])
+        && request.resource.data.type == 'contact_rate_limit'
+        && request.resource.data.timestamp is number;
       // Only authenticated administrators can inspect telemetry logs or delete buckets
       allow read, delete: if isAdmin();
     }
@@ -45,9 +51,10 @@ service cloud.firestore {
     // Used by `submitContactInquiry()` and `<ContactForm />`
     match /messages/{messageId} {
       // Server-side field validation and spam defense:
-      // - Must contain exactly the required fields
+      // - Must contain exactly the required fields (aligned with `contactService.ts` caps)
       // - Field types and length bounds enforced
       // - Timestamp must equal server timestamp
+      // Note: If you pass a custom `transformPayload` (e.g. adding `appName`), update `hasOnly` accordingly.
       allow create: if
         request.resource.data.keys().hasAll(['name', 'email', 'contact', 'message', 'createdAt']) &&
         request.resource.data.keys().hasOnly(['name', 'email', 'contact', 'message', 'createdAt']) &&
@@ -56,13 +63,13 @@ service cloud.firestore {
         request.resource.data.name.size() <= 100 &&
         request.resource.data.email is string &&
         request.resource.data.email.size() > 5 &&
-        request.resource.data.email.size() <= 100 &&
-        request.resource.data.email.matches('.*@.*') &&
+        request.resource.data.email.size() <= 255 &&
+        request.resource.data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
         request.resource.data.contact is string &&
-        request.resource.data.contact.size() <= 20 &&
+        request.resource.data.contact.size() <= 50 &&
         request.resource.data.message is string &&
         request.resource.data.message.size() > 0 &&
-        request.resource.data.message.size() <= 2000 &&
+        request.resource.data.message.size() <= 5000 &&
         request.resource.data.createdAt == request.time;
 
       // Only administrators can read customer inquiries, reply, or delete messages
@@ -83,9 +90,11 @@ service cloud.firestore {
     // --------------------------------------------------------------------------
     // 4. ADMIN LOGIN ATTEMPT AUDIT TRAIL (Paginated 18 per doc)
     // --------------------------------------------------------------------------
+    // WARNING: For strict production hardening, move login audit writes behind
+    // a Cloud Function / Admin SDK endpoint and set `allow create, update: if false;`.
     match /admin_login_log/{document} {
       // Allow writing login attempt records (login failures occur before full auth)
-      allow create, update: if true;
+      allow create, update: if document == 'meta' || document.matches('^page_[0-9]+$');
       // Only authenticated administrators can inspect or delete audit logs
       allow read, delete: if isAdmin();
     }
@@ -93,9 +102,16 @@ service cloud.firestore {
     // --------------------------------------------------------------------------
     // 5. BRUTE-FORCE LOCKOUT DEFENSE
     // --------------------------------------------------------------------------
+    // WARNING: Client-writable lockout counters can be bypassed or abused.
+    // For high-security deployments, enforce rate limiting via Cloud Functions / App Check.
     match /admin_lockout/{document} {
-      // Client reads and updates consecutive failed attempts to enforce 24-hr lockout
-      allow read, create, update: if true;
+      // Enforce basic shape and monotonic failCount increases on client updates
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['ipAddress', 'failCount'])
+        && request.resource.data.failCount is number
+        && request.resource.data.failCount >= 1;
+      allow update: if request.resource.data.failCount is number
+        && request.resource.data.failCount >= resource.data.failCount;
       // Only administrator can manually clear/delete an IP lockout
       allow delete: if isAdmin();
     }

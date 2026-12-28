@@ -4,7 +4,7 @@
  * or live GitHub Releases API with automated background caching.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   UpdateItem,
   LoadUpdatesOptions,
@@ -40,17 +40,33 @@ export function useUpdates(optionsOrUrl: string | UseUpdatesOptions = 'data/upda
   const [updates, setUpdates] = useState<UpdateItem[]>(options.initialUpdates || []);
   const [loading, setLoading] = useState<boolean>(!options.initialUpdates || options.initialUpdates.length === 0);
   const [error, setError] = useState<Error | null>(null);
+  const requestSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const fetchUpdatesData = useCallback(async (forceRefresh = false) => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     try {
       const data = await loadUpdates({ ...options, forceRefresh });
-      setUpdates(data);
+      if (mountedRef.current && seq === requestSeqRef.current) {
+        setUpdates(data);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err : new Error(String(err)));
+      if (mountedRef.current && seq === requestSeqRef.current) {
+        setError(err instanceof Error ? err : new Error(String(err)));
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [options.updatesUrl, options.githubRepo, options.preferGitHub, options.cacheTtlMs]);
 

@@ -109,13 +109,11 @@ export const fetchGeoLocation = async (): Promise<GeoLocation> => {
   if (typeof window === 'undefined') return fallback;
 
   try {
+    // Primary: ipapi.co
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), GEO_TIMEOUT_MS);
-
-    // Primary: ipapi.co
     try {
       const res = await fetch('https://ipapi.co/json/', { signal: controller.signal });
-      clearTimeout(timeoutId);
       if (res.ok) {
         const data = await res.json();
         return {
@@ -129,20 +127,28 @@ export const fetchGeoLocation = async (): Promise<GeoLocation> => {
       }
     } catch {
       // Try secondary
+    } finally {
+      clearTimeout(timeoutId);
     }
 
-    // Secondary fallback: ipwho.is
-    const res2 = await fetch('https://ipwho.is/');
-    if (res2.ok) {
-      const data2 = await res2.json();
-      return {
-        ip: data2.ip || 'Unknown',
-        city: data2.city || 'Unknown',
-        region: data2.region || 'Unknown',
-        country: data2.country || 'Unknown',
-        org: (data2.connection && data2.connection.isp) || 'Unknown',
-        postal: data2.postal || 'Unknown',
-      };
+    // Secondary fallback: ipwho.is (with abort timeout)
+    const controller2 = new AbortController();
+    const timeoutId2 = setTimeout(() => controller2.abort(), GEO_TIMEOUT_MS);
+    try {
+      const res2 = await fetch('https://ipwho.is/', { signal: controller2.signal });
+      if (res2.ok) {
+        const data2 = await res2.json();
+        return {
+          ip: data2.ip || 'Unknown',
+          city: data2.city || 'Unknown',
+          region: data2.region || 'Unknown',
+          country: data2.country || 'Unknown',
+          org: (data2.connection && data2.connection.isp) || 'Unknown',
+          postal: data2.postal || 'Unknown',
+        };
+      }
+    } finally {
+      clearTimeout(timeoutId2);
     }
   } catch {
     // Offline or blocked
@@ -373,7 +379,13 @@ export const writeVisitorLogToFirestore = async (
       if (FieldValue && typeof FieldValue.arrayUnion === 'function') {
         logsPayload = FieldValue.arrayUnion(safeEntry);
       } else {
-        logsPayload = [safeEntry];
+        const existingPageSnap = await transaction.get(pageRef);
+        const existingData =
+          existingPageSnap && (typeof existingPageSnap.exists === 'function' ? existingPageSnap.exists() : existingPageSnap.exists)
+            ? existingPageSnap.data() || {}
+            : {};
+        const existingLogs = Array.isArray(existingData.logs) ? existingData.logs : [];
+        logsPayload = [...existingLogs, safeEntry];
       }
 
       transaction.set(
@@ -433,9 +445,18 @@ export const writeVisitorLogToFirestore = async (
         }
 
         const pageRef = db.collection(collectionName).doc(`page_${currentPage}`);
-        const logsPayload = (FieldValue && typeof FieldValue.arrayUnion === 'function')
-          ? FieldValue.arrayUnion(safeEntry)
-          : [safeEntry];
+        let logsPayload: any;
+        if (FieldValue && typeof FieldValue.arrayUnion === 'function') {
+          logsPayload = FieldValue.arrayUnion(safeEntry);
+        } else {
+          const existingPageDoc = await pageRef.get();
+          const existingData =
+            existingPageDoc && (typeof existingPageDoc.exists === 'function' ? existingPageDoc.exists() : existingPageDoc.exists)
+              ? existingPageDoc.data() || {}
+              : {};
+          const existingLogs = Array.isArray(existingData.logs) ? existingData.logs : [];
+          logsPayload = [...existingLogs, safeEntry];
+        }
 
         await pageRef.set(
           {

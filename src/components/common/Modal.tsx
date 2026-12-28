@@ -1,5 +1,18 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import './Modal.css';
+
+// Ref-counted body scroll lock so stacked modals never unlock scroll prematurely
+let openModalCount = 0;
+let previousBodyOverflow = '';
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'textarea:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
 
 export interface ModalProps {
   isOpen: boolean;
@@ -8,10 +21,13 @@ export interface ModalProps {
   children: React.ReactNode;
   maxWidth?: string;
   footer?: React.ReactNode;
+  /** Accessible label used when `title` is omitted */
+  ariaLabel?: string;
 }
 
 /**
- * Accessible dialog modal with backdrop blur, keyboard ESC dismissal, and smooth scale-in animation.
+ * Accessible dialog modal with backdrop blur, keyboard ESC dismissal, focus trapping,
+ * focus restoration, ref-counted scroll locking, and smooth scale-in animation.
  *
  * @param props - ModalProps configuration
  * @returns Dialog modal or null if not open
@@ -30,20 +46,72 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   maxWidth = '560px',
   footer,
+  ariaLabel,
 }) => {
+  const titleId = useId();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    if (isOpen) {
+    if (!isOpen) return;
+
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+
+    if (openModalCount === 0) {
+      previousBodyOverflow = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
-      window.addEventListener('keydown', handleKeyDown);
     }
-    return () => {
-      document.body.style.overflow = '';
-      window.removeEventListener('keydown', handleKeyDown);
+    openModalCount += 1;
+
+    // Move focus into the dialog
+    const focusTimer = setTimeout(() => {
+      const firstFocusable = containerRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+      if (firstFocusable) {
+        firstFocusable.focus();
+      } else {
+        containerRef.current?.focus();
+      }
+    }, 0);
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onCloseRef.current();
+        return;
+      }
+
+      if (e.key === 'Tab' && containerRef.current) {
+        const focusables = Array.from(
+          containerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        );
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
-  }, [isOpen, onClose]);
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener('keydown', handleKeyDown);
+      openModalCount = Math.max(0, openModalCount - 1);
+      if (openModalCount === 0) {
+        document.body.style.overflow = previousBodyOverflow;
+      }
+      previousFocusRef.current?.focus?.();
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -51,15 +119,22 @@ export const Modal: React.FC<ModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
+      aria-labelledby={title ? titleId : undefined}
+      aria-label={!title ? ariaLabel || 'Dialog' : undefined}
       className="eg-modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="eg-modal-container" style={{ maxWidth }}>
+      <div
+        ref={containerRef}
+        tabIndex={-1}
+        className="eg-modal-container"
+        style={{ maxWidth }}
+      >
         {title && (
           <div className="eg-modal-header">
-            <h3 className="eg-modal-header__title">{title}</h3>
+            <h3 id={titleId} className="eg-modal-header__title">{title}</h3>
             <button
               type="button"
               onClick={onClose}

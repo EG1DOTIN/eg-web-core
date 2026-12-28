@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { DataCache } from '../../services/DataCache';
+import './CacheBuster.css';
 
 export interface CacheBusterProps {
   className?: string;
@@ -7,6 +8,8 @@ export interface CacheBusterProps {
   showLabel?: boolean;
   /** Optional extra storage keys to purge on refresh */
   customKeys?: string[];
+  /** Whether to also clear saved analytics consent/opt-out choices (default: false to preserve user privacy choice) */
+  resetConsent?: boolean;
   /** Optional custom callback invoked before reload */
   onRefreshComplete?: () => void;
 }
@@ -25,6 +28,7 @@ export const CacheBuster: React.FC<CacheBusterProps> = ({
   size = 'md',
   showLabel = false,
   customKeys,
+  resetConsent = false,
   onRefreshComplete,
 }) => {
   const [refreshing, setRefreshing] = useState(false);
@@ -37,11 +41,19 @@ export const CacheBuster: React.FC<CacheBusterProps> = ({
       // 1. Clear DataCache in memory & local storage (cleans all registered prefixes/keys)
       DataCache.clearCache('ALL');
 
-      // 2. Clear standard telemetry consent, opt-out, and session storage
+      // 2. Preserve user analytics consent/opt-out preferences unless resetConsent is explicitly true
       try {
-        localStorage.removeItem('analytics_consent');
-        localStorage.removeItem('analytics_optout');
+        const savedConsent = !resetConsent ? localStorage.getItem('analytics_consent') : null;
+        const savedOptout = !resetConsent ? localStorage.getItem('analytics_optout') : null;
+
         localStorage.removeItem('analytics_session');
+        if (resetConsent) {
+          localStorage.removeItem('analytics_consent');
+          localStorage.removeItem('analytics_optout');
+        } else {
+          if (savedConsent !== null) localStorage.setItem('analytics_consent', savedConsent);
+          if (savedOptout !== null) localStorage.setItem('analytics_optout', savedOptout);
+        }
         if (customKeys && Array.isArray(customKeys)) {
           customKeys.forEach((k) => localStorage.removeItem(k));
         }
@@ -87,24 +99,7 @@ export const CacheBuster: React.FC<CacheBusterProps> = ({
       aria-label="Clear cache and reload latest version"
       className={`eg-cache-buster ${className}`}
       style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '6px',
         padding: size === 'sm' ? '6px' : '8px',
-        background: 'transparent',
-        border: '1px solid var(--eg-border-subtle, rgba(255, 255, 255, 0.12))',
-        borderRadius: 'var(--eg-radius-md, 8px)',
-        color: 'var(--eg-text-primary, inherit)',
-        cursor: refreshing ? 'wait' : 'pointer',
-        transition: 'all var(--eg-transition-fast, 150ms)',
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.borderColor = 'var(--eg-border-hover, #10b981)';
-        e.currentTarget.style.backgroundColor = 'var(--eg-bg-surface-hover, rgba(255, 255, 255, 0.05))';
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.borderColor = 'var(--eg-border-subtle, rgba(255, 255, 255, 0.12))';
-        e.currentTarget.style.backgroundColor = 'transparent';
       }}
     >
       <svg
@@ -116,9 +111,7 @@ export const CacheBuster: React.FC<CacheBusterProps> = ({
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
-        style={{
-          animation: refreshing ? 'egSpin 1s linear infinite' : 'none',
-        }}
+        className={refreshing ? 'eg-cache-buster__icon--spinning' : undefined}
       >
         <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
       </svg>
@@ -127,12 +120,6 @@ export const CacheBuster: React.FC<CacheBusterProps> = ({
           {refreshing ? 'Refreshing...' : 'Clear Cache'}
         </span>
       )}
-      <style>{`
-        @keyframes egSpin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
     </button>
   );
 };

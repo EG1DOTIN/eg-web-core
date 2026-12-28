@@ -31,7 +31,10 @@ export const useProducts = (
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const data = await DataCache.getProducts(options.productsUrl || productsUrlOrOptions);
+      const { syncGithub: _syncGithub, ...productOptions } = options;
+      const data = await DataCache.getProducts(
+        typeof productsUrlOrOptions === 'string' ? productsUrlOrOptions : productOptions
+      );
       setProducts([...data]);
 
       // Only sync GitHub versions if explicitly requested (defaults to false to eliminate runtime API rate-limiting)

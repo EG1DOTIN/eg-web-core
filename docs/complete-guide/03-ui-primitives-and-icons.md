@@ -70,14 +70,15 @@ export function StatusRow() {
 
 ## 3. `Modal`
 
-Accessible dialog overlay supporting backdrop click close, Escape key close, custom width, and footer actions.
+Accessible dialog overlay supporting backdrop click close, Escape key close, focus trapping (`Tab`/`Shift+Tab`), focus restoration on close, `aria-labelledby`, ref-counted body scroll locking (safe for stacked modals), custom width, and footer actions. The `onClose` handler is stored in a ref so inline arrow callbacks never re-trigger focus or scroll effects during parent re-renders.
 
 ### `ModalProps`
 | Prop | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `isOpen` | `boolean` | **Required** | Controls visibility |
 | `onClose` | `() => void` | **Required** | Called when closing via backdrop, close button, or Escape |
-| `title` | `React.ReactNode` | `undefined` | Modal header title |
+| `title` | `React.ReactNode` | `undefined` | Modal header title (automatically linked via `aria-labelledby`) |
+| `ariaLabel` | `string` | `'Dialog'` | Accessible label used when `title` is omitted |
 | `children` | `React.ReactNode` | **Required** | Modal body content |
 | `maxWidth` | `string` | `'560px'` | CSS `max-width` of the dialog box |
 | `footer` | `React.ReactNode` | `undefined` | Optional sticky footer slot |
@@ -182,7 +183,7 @@ export function HeaderThemeButton() {
 
 ## 6. `NotificationBell`
 
-Bell trigger with unread counter badge and dropdown popover backed by `useNotifications()`.
+Bell trigger with unread counter badge and keyboard-accessible dropdown items (`role="button"`, `tabIndex={0}`, `Enter`/`Space` activation) backed by `useNotifications()`.
 
 ### `NotificationBellProps`
 | Prop | Type | Default | Description |
@@ -214,7 +215,7 @@ export function UpdatesBell({ navigate }: { navigate: (url: string) => void }) {
 
 ## 7. `CacheBuster`
 
-Purges `DataCache` entries and custom `localStorage` keys so users can force-refresh stale cached data.
+Purges `DataCache` entries, browser `CacheStorage`, registered Service Workers, and custom `localStorage` keys so users can force-refresh stale cached data. Preserves saved `analytics_consent` and `analytics_optout` choices by default unless `resetConsent` is explicitly `true`. Styling lives in `CacheBuster.css` with `:hover` and `:focus-visible` states.
 
 ### `CacheBusterProps`
 | Prop | Type | Default | Description |
@@ -223,6 +224,7 @@ Purges `DataCache` entries and custom `localStorage` keys so users can force-ref
 | `size` | `'sm' \| 'md' \| 'lg'` | `'md'` | Button size |
 | `showLabel` | `boolean` | `false` | Displays `"Clear Cache"` text beside icon |
 | `customKeys` | `string[]` | `[]` | Extra `localStorage` keys to purge |
+| `resetConsent` | `boolean` | `false` | When `true`, also clears `analytics_consent` and `analytics_optout` |
 | `onRefreshComplete` | `() => void` | `undefined` | Optional callback invoked before reload |
 
 ### Example
@@ -408,6 +410,155 @@ export function IconRow() {
       <ChessKingIcon size={20} />
       <Icon name="shield" size={20} />
     </div>
+  );
+}
+```
+
+---
+
+## 13. `ToastProvider` & `useToast()`
+
+Accessible toast notification system (`aria-live="polite"`, `role="status"` / `role="alert"`) supporting semantic variants, auto-dismiss, pause on hover, configurable screen corner, and `prefers-reduced-motion`.
+
+Source: [`src/components/common/Toast.tsx`](../../src/components/common/Toast.tsx)
+
+### `ToastProviderProps`
+| Prop | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `children` | `React.ReactNode` | **Required** | Wrapped application subtree |
+| `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | `'bottom-right'` | Viewport corner where toasts stack |
+| `maxToasts` | `number` | `5` | Maximum concurrent visible toasts |
+
+### `useToast()` Return Value
+| Method | Signature | Description |
+| :--- | :--- | :--- |
+| `showToast` | `(options: ToastOptions \| string) => string` | Enqueues a toast (`{ message, title?, variant?: 'info' \| 'success' \| 'warning' \| 'error', duration?: number }`, `0` persists) and returns its ID |
+| `dismissToast` | `(id: string) => void` | Dismisses a specific toast |
+| `clearToasts` | `() => void` | Clears all active toasts |
+
+### Example
+```tsx
+import React from 'react';
+import { ToastProvider, useToast, Button } from 'eg-web-core';
+
+function SaveButton() {
+  const { showToast } = useToast();
+  return (
+    <Button
+      variant="primary"
+      onClick={() => showToast({ title: 'Saved', message: 'Changes persisted.', variant: 'success' })}
+    >
+      Save
+    </Button>
+  );
+}
+
+export function App() {
+  return (
+    <ToastProvider position="bottom-right" maxToasts={5}>
+      <SaveButton />
+    </ToastProvider>
+  );
+}
+```
+
+---
+
+## 14. `ErrorBoundary`
+
+Generic React Error Boundary isolating rendering crashes behind a theme-aware fallback card with **Try Again** and **Clear Cache & Reload** recovery buttons.
+
+Source: [`src/components/common/ErrorBoundary.tsx`](../../src/components/common/ErrorBoundary.tsx)
+
+### `ErrorBoundaryProps`
+| Prop | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `children` | `React.ReactNode` | **Required** | Protected component tree |
+| `fallback` | `ReactNode \| ((error: Error, reset: () => void) => ReactNode)` | Built-in card | Custom fallback element or render prop |
+| `title` | `string` | `'Something went wrong'` | Default fallback heading |
+| `description` | `string` | Default recovery copy | Default fallback message |
+| `onError` | `(error: Error, errorInfo: React.ErrorInfo) => void` | `undefined` | Optional logging/telemetry callback |
+
+### Example
+```tsx
+import React from 'react';
+import { ErrorBoundary } from 'eg-web-core';
+
+export function SafeSection({ children }: { children: React.ReactNode }) {
+  return (
+    <ErrorBoundary
+      title="Section unavailable"
+      onError={(error) => console.error(error)}
+    >
+      {children}
+    </ErrorBoundary>
+  );
+}
+```
+
+---
+
+## 15. `Skeleton`, `CardSkeleton`, & `TableSkeleton`
+
+Theme-aware loading placeholders using `--eg-bg-subtle` and respecting `prefers-reduced-motion`.
+
+Source: [`src/components/common/Skeleton.tsx`](../../src/components/common/Skeleton.tsx)
+
+### Component Props
+| Component | Key Props & Defaults |
+| :--- | :--- |
+| **`Skeleton`** | `width?: string \| number` (`'100%'`), `height?: string \| number` (`16`), `circle?: boolean` (`false`), `className?`, `style?` |
+| **`CardSkeleton`** | `lines?: number` (`3`), `showImage?: boolean` (`false`), `className?` |
+| **`TableSkeleton`** | `rows?: number` (`5`), `columns?: number` (`4`), `className?` |
+
+### Example
+```tsx
+import React from 'react';
+import { Skeleton, CardSkeleton, TableSkeleton } from 'eg-web-core';
+
+export function LoadingStates() {
+  return (
+    <div style={{ display: 'grid', gap: '16px' }}>
+      <Skeleton circle width={40} height={40} />
+      <CardSkeleton showImage lines={3} />
+      <TableSkeleton rows={5} columns={4} />
+    </div>
+  );
+}
+```
+
+---
+
+## 16. `CommandPalette`
+
+Keyboard-driven search and command modal (`Ctrl+K` / `Cmd+K`) built on `<Modal />` with grouped results, keyword filtering, and `ArrowUp` / `ArrowDown` / `Enter` keyboard navigation.
+
+Source: [`src/components/common/CommandPalette.tsx`](../../src/components/common/CommandPalette.tsx)
+
+### `CommandPaletteProps` & `CommandPaletteItem`
+| Prop | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `items` | `CommandPaletteItem[]` | **Required** | Array of `{ id, label, description?, group?, keywords?, onSelect }` |
+| `isOpen` | `boolean` | Uncontrolled | Controlled open state |
+| `onOpenChange` | `(open: boolean) => void` | `undefined` | Fired when palette opens or closes |
+| `enableShortcut` | `boolean` | `true` | Listens globally for `Ctrl+K` / `Cmd+K` |
+| `placeholder` | `string` | `'Search commands, pages, or docs...'` | Input placeholder |
+| `emptyMessage` | `string` | `'No matching commands found.'` | Empty search state message |
+
+### Example
+```tsx
+import React from 'react';
+import { CommandPalette, useTheme } from 'eg-web-core';
+
+export function GlobalPalette({ navigate }: { navigate: (path: string) => void }) {
+  const { toggleTheme } = useTheme();
+  return (
+    <CommandPalette
+      items={[
+        { id: 'docs', label: 'Open Docs', group: 'Navigation', keywords: ['guide'], onSelect: () => navigate('/docs') },
+        { id: 'theme', label: 'Toggle Theme', group: 'Actions', onSelect: toggleTheme },
+      ]}
+    />
   );
 }
 ```

@@ -96,6 +96,7 @@ export declare class DataCacheService {
     blogs: BlogPostItem[] | null;
     news: NewsItem[] | null;
     pages: Record<string, PageContent> | null;
+    private memoryTimestamps;
     private registeredPrefixes;
     private registeredKeys;
     private CACHE_TTL_DEV;
@@ -111,6 +112,8 @@ export declare class DataCacheService {
     registerStorageKey(key: string): void;
     private isDev;
     private getTTL;
+    private isMemoryFresh;
+    private markMemoryFresh;
     private getPersistent;
     private setPersistent;
     clearCache(type?: string): void;

@@ -179,12 +179,16 @@ export function getHardwareCoreFingerprint(): string {
   }
 }
 
+let cachedHardwareFingerprint: string | null = null;
+
 /**
  * Computes a cross-browser hardware fingerprint (screen resolution, timezone, timezone offset, platform, concurrency, normalized GPU)
  * that remains identical across different browsers (Chrome, Firefox, Edge, Brave, Incognito) on the same machine.
+ * Result is memoized per session and the temporary WebGL context is explicitly released to avoid context exhaustion.
  */
 export function getHardwareFingerprint(): string {
   if (typeof window === 'undefined') return 'unknown_hardware';
+  if (cachedHardwareFingerprint) return cachedHardwareFingerprint;
   try {
     const screenRes = window.screen ? `${window.screen.width}x${window.screen.height}x${window.screen.colorDepth || 24}` : '';
     const timezone = typeof Intl !== 'undefined' && Intl.DateTimeFormat ? Intl.DateTimeFormat().resolvedOptions().timeZone : '';
@@ -204,6 +208,11 @@ export function getHardwareFingerprint(): string {
             const rawGpu = String((gl as any).getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
             gpu = normalizeGpuRenderer(rawGpu);
           }
+          // Explicitly release the temporary WebGL context so repeated calls don't hit browser limits
+          const loseCtx = (gl as any).getExtension('WEBGL_lose_context');
+          if (loseCtx && typeof loseCtx.loseContext === 'function') {
+            loseCtx.loseContext();
+          }
         }
       }
     } catch {
@@ -211,10 +220,33 @@ export function getHardwareFingerprint(): string {
     }
 
     const raw = [screenRes, timezone, tzOffset, platform, cores, touchPoints, gpu].join('###');
-    return hashString(raw);
+    cachedHardwareFingerprint = hashString(raw);
+    return cachedHardwareFingerprint;
   } catch {
     return 'fallback_hardware';
   }
+}
+
+/**
+ * Computes a stronger domain-separated SHA-256 hash (truncated to 32 hex chars) via Web Crypto API
+ * for cloud rate-limit document IDs so email/phone markers resist offline brute-force enumeration.
+ * Falls back to FNV-1a only when `crypto.subtle` is unavailable.
+ */
+async function hashCloudIdentityKey(value: string, domain: string): Promise<string> {
+  if (!value) return '';
+  if (typeof window !== 'undefined' && window.crypto?.subtle) {
+    try {
+      const encoded = new TextEncoder().encode(`eg_rl_v2:${domain}:${value}`);
+      const digest = await window.crypto.subtle.digest('SHA-256', encoded);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('')
+        .slice(0, 32);
+    } catch {
+      // Fallback below
+    }
+  }
+  return hashString(`${domain}:${value}`);
 }
 
 /**
@@ -293,6 +325,13 @@ export function checkContactRateLimit(
 
   const hours = opts.rateLimitHours ?? 24;
   if (hours <= 0) return { allowed: true };
+
+  if (opts.allowLocalhostBypass) {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') {
+      return { allowed: true };
+    }
+  }
 
   const now = Date.now();
   const windowMs = hours * 60 * 60 * 1000;
@@ -487,7 +526,12 @@ export async function checkCloudContactRateLimit(
   const hardwareHash = getHardwareFingerprint();
   const hardwareCoreHash = getHardwareCoreFingerprint();
   const machineHash = getMachineFingerprint();
-  const { emailHash, phoneHash } = getUserIdentityHashes(options.name, options.email, options.contact);
+  const normEmail = (options.email || '').trim().toLowerCase();
+  const normPhone = (options.contact || '').replace(/\D/g, '');
+  const [emailHash, phoneHash] = await Promise.all([
+    normEmail ? hashCloudIdentityKey(normEmail, 'email') : Promise.resolve(''),
+    normPhone ? hashCloudIdentityKey(normPhone, 'phone') : Promise.resolve(''),
+  ]);
 
   const col = db.collection(collectionName);
   const lookups: Array<{ key: string; reason: 'machine' | 'email' | 'contact'; promise: Promise<any> }> = [
@@ -589,7 +633,12 @@ export async function recordCloudContactRateLimit(
   const hardwareHash = getHardwareFingerprint();
   const hardwareCoreHash = getHardwareCoreFingerprint();
   const machineHash = getMachineFingerprint();
-  const { emailHash, phoneHash } = getUserIdentityHashes(options.name, options.email, options.contact);
+  const normEmail = (options.email || '').trim().toLowerCase();
+  const normPhone = (options.contact || '').replace(/\D/g, '');
+  const [emailHash, phoneHash] = await Promise.all([
+    normEmail ? hashCloudIdentityKey(normEmail, 'email') : Promise.resolve(''),
+    normPhone ? hashCloudIdentityKey(normPhone, 'phone') : Promise.resolve(''),
+  ]);
 
   const now = Date.now();
   const payload = {
@@ -800,16 +849,20 @@ export async function flushOfflineContactMessages(
 
     let flushedCount = 0;
     const remaining: any[] = [];
+    const fb = typeof window !== 'undefined' ? (window as any).firebase : null;
+    const serverTimestamp = fb?.firestore?.FieldValue?.serverTimestamp
+      ? fb.firestore.FieldValue.serverTimestamp()
+      : new Date();
     for (const item of queue) {
       try {
         const docData = transformPayload
-          ? transformPayload(item)
+          ? transformPayload({ ...item, createdAt: serverTimestamp })
           : {
               name: item.name || 'Anonymous',
               email: item.email || '',
               contact: item.contact || '',
               message: item.message || '',
-              createdAt: item.createdAt ? new Date(item.createdAt) : new Date(),
+              createdAt: serverTimestamp,
             };
         await db.collection(collectionName).add(docData);
         flushedCount++;
@@ -913,15 +966,23 @@ export async function submitContactInquiry(
         message: safeMessage,
         appName: options.appName || payload.appName || (typeof window !== 'undefined' ? window.location.hostname : 'web-app'),
       });
+      if (customRes && typeof customRes === 'object' && 'success' in customRes) {
+        if (customRes.success) {
+          recordContactSubmissionTime({
+            name: safeName,
+            email: safeEmail,
+            contact: safeContact,
+            rateLimitKey,
+          });
+        }
+        return customRes;
+      }
       recordContactSubmissionTime({
         name: safeName,
         email: safeEmail,
         contact: safeContact,
         rateLimitKey,
       });
-      if (customRes && typeof customRes === 'object' && 'success' in customRes) {
-        return customRes;
-      }
       return {
         success: true,
         message: 'Thank you for reaching out! Your message has been received and we will get back to you shortly.',

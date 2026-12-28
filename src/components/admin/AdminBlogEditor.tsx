@@ -11,6 +11,8 @@
 
 import React, { useState, useRef, useCallback } from 'react';
 import { MarkdownViewer } from '../content/MarkdownViewer';
+import { slugify } from '../../services/markdownEnhancer';
+import { getTodayDateString } from '../../services/visitorTracker';
 import './AdminBlogEditor.css';
 
 export interface BlogArticleMetadata {
@@ -40,20 +42,6 @@ export interface AdminBlogEditorProps {
   style?: React.CSSProperties;
   /** Custom class name */
   className?: string;
-}
-
-function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/[\s_-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
-
-function getTodayIsoDate(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /**
@@ -86,7 +74,7 @@ export const AdminBlogEditor: React.FC<AdminBlogEditorProps> = ({
   const [metadata, setMetadata] = useState<BlogArticleMetadata>({
     title: initialMetadata?.title || '',
     slug: initialMetadata?.slug || (initialMetadata?.title ? slugify(initialMetadata.title) : ''),
-    date: initialMetadata?.date || getTodayIsoDate(),
+    date: initialMetadata?.date || getTodayDateString(),
     author: initialMetadata?.author || defaultAuthor,
     category: initialMetadata?.category || categories[0] || 'General',
     tags: initialMetadata?.tags || ['Guide', 'Web'],

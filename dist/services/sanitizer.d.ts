@@ -5,20 +5,24 @@
  */
 /**
  * Validates and sanitizes a URL using strict protocol whitelisting and control character stripping.
- * Prevents `javascript:`, `vbscript:`, `data:`, `blob:`, and obfuscated URI schemes.
+ * Always returns the control-character-cleaned string (never raw input).
+ * Prevents `javascript:`, `vbscript:`, `data:`, `blob:`, `file:`, and obfuscated URI schemes.
  *
  * @param url - The input URL to validate.
  * @param defaultUrl - The fallback URL if invalid (defaults to '#').
- * @returns A safe URL string.
+ * @param allowImageDataUri - Whether to permit base64 `data:image/*` URIs (defaults to true; set false for navigation/form attributes).
+ * @returns A safe, control-character-stripped URL string.
  *
  * @example
  * ```ts
  * sanitizeUrl("javascript:alert(1)"); // Returns "#"
+ * sanitizeUrl("java\x00script:alert(1)"); // Returns "#"
+ * sanitizeUrl("data:image/svg+xml;base64,PHN2Zz4=", "#", false); // Returns "#"
  * sanitizeUrl("https://example.com"); // Returns "https://example.com"
  * sanitizeUrl("/updates.html");       // Returns "/updates.html"
  * ```
  */
-export declare const sanitizeUrl: (url: unknown, defaultUrl?: string) => string;
+export declare const sanitizeUrl: (url: unknown, defaultUrl?: string, allowImageDataUri?: boolean) => string;
 /**
  * Sanitizes an HTML string generated from Markdown or external sources before
  * rendering with `dangerouslySetInnerHTML`.

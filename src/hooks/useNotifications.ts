@@ -87,16 +87,17 @@ export const useNotifications = ({
   }, [fetchUrl]);
 
   const notifications = useMemo<NotificationItem[]>(() => {
-    return items.slice(0, maxItems).map((item) => {
+    return items.slice(0, maxItems).map((item, idx) => {
       const anyItem = item as Record<string, unknown>;
+      const resolvedId = item.id || String(anyItem.version ?? item.title ?? idx);
       return {
-        id: item.id || String(anyItem.version || Math.random()),
+        id: resolvedId,
         title: item.title || String(anyItem.title || 'Update'),
         description: (item.description || anyItem.message || '') as string,
         date: (item.date || anyItem.date || '') as string,
         link: (item.link || anyItem.link || '') as string,
         category: (item.category || anyItem.badge || '') as string,
-        read: readIds.includes(item.id),
+        read: readIds.includes(resolvedId),
       };
     });
   }, [items, readIds, maxItems]);
