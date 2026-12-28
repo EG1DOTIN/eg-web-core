@@ -36,7 +36,7 @@ export interface ContactFormProps {
     firebaseConfig?: FirebaseAppConfig;
     /** Application or domain name attached to inquiry payload (defaults to FirebaseContext appName or 'web-app') */
     appName?: string;
-    /** Whether to bypass rate-limiting when testing on localhost (default: true) */
+    /** Whether to bypass rate-limiting when testing on localhost (default: false) */
     allowLocalhostBypass?: boolean;
     /** Custom payload transformer to adapt to custom Firestore schema / security rules */
     transformPayload?: (payload: ContactMessagePayload) => Record<string, any>;

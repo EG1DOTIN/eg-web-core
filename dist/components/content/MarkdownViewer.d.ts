@@ -53,6 +53,8 @@ export interface MarkdownViewerProps {
     showRaw?: boolean;
     /** Whether to extract and display Table of Contents (default: false) */
     showToc?: boolean;
+    /** Whether to show a thin sticky reading progress bar at the top of the viewport (default: false) */
+    showReadingProgress?: boolean;
     /** Custom header elements slot */
     headerExtra?: React.ReactNode;
     /** Custom footer elements slot */

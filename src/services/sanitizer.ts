@@ -9,20 +9,24 @@ const SAFE_URL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:']);
 
 /**
  * Validates and sanitizes a URL using strict protocol whitelisting and control character stripping.
- * Prevents `javascript:`, `vbscript:`, `data:`, `blob:`, and obfuscated URI schemes.
+ * Always returns the control-character-cleaned string (never raw input).
+ * Prevents `javascript:`, `vbscript:`, `data:`, `blob:`, `file:`, and obfuscated URI schemes.
  *
  * @param url - The input URL to validate.
  * @param defaultUrl - The fallback URL if invalid (defaults to '#').
- * @returns A safe URL string.
+ * @param allowImageDataUri - Whether to permit base64 `data:image/*` URIs (defaults to true; set false for navigation/form attributes).
+ * @returns A safe, control-character-stripped URL string.
  *
  * @example
  * ```ts
  * sanitizeUrl("javascript:alert(1)"); // Returns "#"
+ * sanitizeUrl("java\x00script:alert(1)"); // Returns "#"
+ * sanitizeUrl("data:image/svg+xml;base64,PHN2Zz4=", "#", false); // Returns "#"
  * sanitizeUrl("https://example.com"); // Returns "https://example.com"
  * sanitizeUrl("/updates.html");       // Returns "/updates.html"
  * ```
  */
-export const sanitizeUrl = (url: unknown, defaultUrl = '#'): string => {
+export const sanitizeUrl = (url: unknown, defaultUrl = '#', allowImageDataUri = true): string => {
   if (typeof url !== 'string' || !url.trim()) return defaultUrl;
   const raw = url.trim();
 
@@ -31,9 +35,12 @@ export const sanitizeUrl = (url: unknown, defaultUrl = '#'): string => {
   const cleaned = raw.replace(/[\x00-\x1F\x7F-\x9F]+/g, '').trim();
   if (!cleaned) return defaultUrl;
 
-  // Permit safe image data URIs (PNG, JPEG, GIF, WebP, SVG)
-  if (/^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,[a-zA-Z0-9+/=]+$/i.test(cleaned)) {
-    return raw;
+  // Permit safe image data URIs (PNG, JPEG, GIF, WebP, SVG) when allowed (e.g., img src)
+  if (
+    allowImageDataUri &&
+    /^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,[a-zA-Z0-9+/=]+$/i.test(cleaned)
+  ) {
+    return cleaned;
   }
 
   // Immediately reject dangerous protocols
@@ -53,7 +60,7 @@ export const sanitizeUrl = (url: unknown, defaultUrl = '#'): string => {
     }
   }
 
-  return raw;
+  return cleaned;
 };
 
 // Forbidden element tags that must never be rendered in user-supplied HTML
@@ -92,23 +99,30 @@ export const sanitizeHtml = (html: string): string => {
 
   // 1. Initial Regex Normalization Pass
   let sanitized = html
-    // Strip script, style, iframe, object, embed, applet, base, meta, link tags and their contents
+    // Strip script, style, iframe, object, embed, applet, base, meta, link, form tags and their contents
     .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
     .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
     .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '')
     .replace(/<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi, '')
     .replace(/<embed\b[^>]*>/gi, '')
     .replace(/<applet\b[^<]*(?:(?!<\/applet>)<[^<]*)*<\/applet>/gi, '')
+    .replace(/<form\b[^<]*(?:(?!<\/form>)<[^<]*)*<\/form>/gi, '')
     .replace(/<base\b[^>]*>/gi, '')
     .replace(/<meta\b[^>]*>/gi, '')
     .replace(/<link\b[^>]*>/gi, '')
     // Strip inline DOM event handlers (e.g. onload=, onclick=, onerror=, onbegin=)
     // Matches whitespace, slash separator (<svg/onload=), or HTML entities
     .replace(/(?:[\s/]|&[\w#]+;)+on[a-zA-Z]+\s*=\s*(?:'[^']*'|"[^"]*"|[^\s>]+)/gi, '')
-    // Neutralize dangerous URI protocols in attributes (href, src, action, formaction, xlink:href)
-    // Preserves safe image data URIs (data:image/...) while blocking dangerous protocols
-    .replace(/(href|action|formaction)\s*=\s*(['"])\s*(?:javascript|vbscript|data|blob):.*?\2/gi, '$1="#"')
-    .replace(/(src|xlink:href)\s*=\s*(['"])\s*(?:javascript|vbscript|data:(?!image\/(?:png|jpe?g|gif|webp|svg\+xml);base64,)|blob):.*?\2/gi, '$1="#"');
+    // Neutralize dangerous URI protocols in attributes using sanitizeUrl() (handles control-char obfuscation,
+    // double-colon edge cases, and allows image data URIs only on src/poster/background in non-DOM SSR envs)
+    .replace(
+      /(href|action|formaction|ping|xlink:href)\s*=\s*(['"])([\s\S]*?)\2/gi,
+      (_match, attr: string, quote: string, val: string) => `${attr}=${quote}${sanitizeUrl(val, '#', false)}${quote}`
+    )
+    .replace(
+      /(src|poster|background)\s*=\s*(['"])([\s\S]*?)\2/gi,
+      (_match, attr: string, quote: string, val: string) => `${attr}=${quote}${sanitizeUrl(val, '#', true)}${quote}`
+    );
 
   // 2. In-Browser Sandboxed DOMParser Validation (Defense-in-Depth)
   if (typeof window !== 'undefined' && typeof DOMParser !== 'undefined') {
@@ -140,11 +154,33 @@ export const sanitizeHtml = (html: string): string => {
               continue;
             }
 
-            // Sanitize URL attributes
-            if (['href', 'src', 'action', 'formaction', 'xlink:href'].includes(attrName)) {
-              const safe = sanitizeUrl(attrVal, '#');
-              if (safe === '#') {
-                el.setAttribute(attr.name, '#');
+            // Sanitize URL attributes (disallow image data URIs in navigation/form contexts)
+            if (['href', 'action', 'formaction', 'ping', 'xlink:href'].includes(attrName)) {
+              const safe = sanitizeUrl(attrVal, '#', false);
+              if (safe !== attrVal) {
+                el.setAttribute(attr.name, safe);
+              }
+            } else if (['src', 'poster', 'background'].includes(attrName)) {
+              const safe = sanitizeUrl(attrVal, '#', tagName === 'IMG');
+              if (safe !== attrVal) {
+                el.setAttribute(attr.name, safe);
+              }
+            } else if (attrName === 'srcset') {
+              const safeSrcset = attrVal
+                .split(',')
+                .map((part) => {
+                  const trimmed = part.trim();
+                  if (!trimmed) return '';
+                  const [candidateUrl, ...descriptor] = trimmed.split(/\s+/);
+                  const safeUrl = sanitizeUrl(candidateUrl, '', tagName === 'IMG' || tagName === 'SOURCE');
+                  return safeUrl ? [safeUrl, ...descriptor].join(' ') : '';
+                })
+                .filter(Boolean)
+                .join(', ');
+              if (safeSrcset) {
+                el.setAttribute(attr.name, safeSrcset);
+              } else {
+                el.removeAttribute(attr.name);
               }
             }
 

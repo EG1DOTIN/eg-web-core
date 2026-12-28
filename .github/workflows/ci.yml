@@ -31,3 +31,12 @@ jobs:
 
       - name: Run Master Quality & Build Automation Suite
         run: python3 automation-scripts/run_all_checks.py
+
+      - name: Run Unit Tests
+        run: node --test tests/*.test.mjs
+
+      - name: Build Showcase Web Portal
+        run: npm run build:site
+
+      - name: Audit Production Dependencies
+        run: npm audit --omit=dev --audit-level=high

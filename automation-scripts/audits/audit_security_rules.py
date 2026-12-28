@@ -24,20 +24,32 @@ def audit_security() -> int:
         content = f.read_text(encoding="utf-8", errors="replace")
         rel_path = f.relative_to(ROOT_DIR)
 
-        # 1. Check target="_blank" without noopener noreferrer
-        blank_matches = re.finditer(r'<a[^>]*target=["\']_blank["\'][^>]*>', content)
+        # 1. Check target="_blank" without rel containing noopener and noreferrer (handles multi-line JSX)
+        blank_matches = re.finditer(r'<a\b[\s\S]*?target=["\']_blank["\'][\s\S]*?>', content)
         for m in blank_matches:
             tag = m.group(0)
-            if 'rel="noopener noreferrer"' not in tag and "rel='noopener noreferrer'" not in tag:
-                # Check if it has rel at all
-                if 'rel=' not in tag:
-                    errors.append(f"{rel_path}: Anchor with target='_blank' missing rel='noopener noreferrer'")
+            rel_match = re.search(r'rel=["\']([^"\']*)["\']', tag)
+            if not rel_match:
+                errors.append(f"{rel_path}: Anchor with target='_blank' missing rel='noopener noreferrer'")
+            else:
+                rel_tokens = set(rel_match.group(1).lower().split())
+                if "noopener" not in rel_tokens or "noreferrer" not in rel_tokens:
+                    errors.append(
+                        f"{rel_path}: Anchor with target='_blank' has incomplete rel='{rel_match.group(1)}' "
+                        "(require both 'noopener' and 'noreferrer')"
+                    )
 
-        # 2. Check dangerouslySetInnerHTML usage
+        # 2. Check dangerouslySetInnerHTML usage (require explicit sanitizer import/call, not merely 'marked')
         if "dangerouslySetInnerHTML" in content:
-            # Check if sanitizer is imported/used
-            if "sanitizeHtml" not in content and "DOMPurify" not in content and "marked" not in content:
-                errors.append(f"{rel_path}: Uses dangerouslySetInnerHTML without sanitizeHtml or DOMPurify")
+            uses_sanitizer = (
+                "sanitizeHtml" in content
+                or "DOMPurify" in content
+                or "parseMarkdownToHtml" in content
+            )
+            if not uses_sanitizer:
+                errors.append(
+                    f"{rel_path}: Uses dangerouslySetInnerHTML without sanitizeHtml, DOMPurify, or parseMarkdownToHtml"
+                )
 
         # 3. Check for obvious private keys
         if "-----BEGIN PRIVATE KEY-----" in content or "-----BEGIN RSA PRIVATE KEY-----" in content:

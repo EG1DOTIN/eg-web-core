@@ -63,7 +63,7 @@ flowchart TD
 | `onClick` | `() => void` | `undefined` | Makes card interactive |
 
 ### `AdminAnalyticsView`, `AdminMessagesView`, & `AdminBlogEditor`
-- **`AdminAnalyticsView`**: Reads 50-record visitor buckets (`db?`, `collectionName?`, `domains?`, `customFetcher?`, `showCharts?` default `true`). Renders KPI `StatCard`s, `LineChart` / `BarChart` / `PieChart` breakdowns, `DataGrid`, and 16-field detail modal.
+- **`AdminAnalyticsView`**: Reads 50-record visitor buckets (`db?`, `collectionName?`, `domains?`, `customFetcher?`, `showCharts?` default `true`). Renders KPI `StatCard`s, `LineChart` / `BarChart` / `PieChart` breakdowns, `DataGrid`, and 16-field detail modal. Bucket page changes trigger exactly one Firestore read driven by `useEffect`.
 - **`AdminMessagesView`**: Reads inquiry inbox (`db?`, `collectionName?`, `title?`, `customFetcher?`). Provides `DataGrid`, `mailto:` quick reply, and 2-step deletion confirmation.
 - **`AdminBlogEditor`**: Markdown + YAML frontmatter authoring tool (`initialMetadata?`, `initialBody?`, `categories?`, `defaultAuthor?`, `onSave?`, `title?`).
 
@@ -191,8 +191,8 @@ Source: [`src/components/admin/dataGridUtils.ts`](../../src/components/admin/dat
 | :--- | :--- |
 | **`resolveCellValue`** | `resolveCellValue<T>(row: T, col: DataGridColumn<T>): any` — Resolves cell value via `col.getValue(row)` or `row[col.key]`. |
 | **`compareValues`** | `compareValues(a: any, b: any, type?: SortType): number` — Null-safe comparator for `'string'`, `'number'`, `'date'`, and `'ip'` (IPv4 octet comparison). |
-| **`formatCsvCell`** | `formatCsvCell(val: any): string` — RFC 4180 CSV escaping for quotes, commas, and newlines. |
-| **`downloadTextFile`** | `downloadTextFile(content: string, mimeType: string, fileName: string): void` — Triggers Blob download and revokes object URL cleanly. |
+| **`formatCsvCell`** | `formatCsvCell(val: any): string` — RFC 4180 CSV escaping for quotes, commas, and newlines plus spreadsheet formula-injection neutralization (prefixes leading `=`, `+`, `-`, `@`, `\t`, `\r` with `'`). |
+| **`downloadTextFile`** | `downloadTextFile(content: string, mimeType: string, fileName: string): void` — Triggers Blob download and defers object URL revocation (`1000 ms`) for browser compatibility. |
 | **`isFilterActive`** | `isFilterActive(value: ColumnFilterValue \| undefined): boolean` — Checks whether a text/select string or min/max range filter has an active value. |
 | **`formatFilterChipValue`** | `formatFilterChipValue(value: ColumnFilterValue): string` — Formats filter values for chip badges (`"≥ 10"`, `"10 – 50"`). |
 | **`matchesColumnFilter`** | `matchesColumnFilter(rawVal: any, filterType?: ColumnFilterType, filterVal?: ColumnFilterValue): boolean` — Evaluates `'text'`, `'select'`, `'number-range'`, and `'date-range'` predicates. |

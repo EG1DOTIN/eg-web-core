@@ -10,7 +10,7 @@ This chapter provides complete method-by-method documentation for:
 
 ## 1. `DataCacheService` Class & `DataCache` Singleton
 
-`DataCache` is the exported singleton instance of `DataCacheService`. It caches products, blogs, news, static pages, and GitHub version tags in memory and `localStorage` with environment-aware TTLs (`60,000 ms` on localhost/file, `3,600,000 ms` in production). Passing `?nocache` or `?refresh` in the URL bypasses persisted reads.
+`DataCache` is the exported singleton instance of `DataCacheService`. It caches products, blogs, news, static pages, and GitHub version tags in memory (with TTL validation via `isMemoryFresh`) and `localStorage` with environment-aware TTLs (`60,000 ms` on localhost/file, `3,600,000 ms` in production). Passing `?nocache` or `?refresh` in the URL bypasses persisted reads.
 
 ### Public Properties
 - `products: ProductItem[] | null`
@@ -23,7 +23,7 @@ This chapter provides complete method-by-method documentation for:
 ### Complete Method Reference
 
 #### `registerStoragePrefix(prefix: string): void`
-Registers a consumer `localStorage` key prefix (in addition to defaults `'cache_'`, `'gh_version_'`, `'analytics_'`) so `clearCache()` purges consumer entries cleanly.
+Registers a consumer `localStorage` key prefix (in addition to defaults `'cache_'`, `'gh_version_'`, `'analytics_'`, `'eg_apps_cache_'`, `'eg_website_content_'`, `'eg_blogs_cache_'`, `'eg_gh_releases_'`, `'eg_gh_ratelimit_'`) so `clearCache()` purges all library and consumer entries cleanly.
 ```ts
 DataCache.registerStoragePrefix('myapp_cache_');
 ```
@@ -66,7 +66,7 @@ DataCache.registerBlogIds(['101', '102']);
 ```
 
 #### `parseAppMarkdown(rawText: string, defaultSlug?: string): ProductItem | null`
-Parses YAML frontmatter + Markdown body of an application `.md` file, normalizes `assets/` paths, sanitizes HTML via `sanitizeHtml(marked.parse(...))`, and returns a normalized `ProductItem`.
+Uses the shared `parseFrontmatter()` helper to parse YAML frontmatter + Markdown body of an application `.md` file, normalizes `assets/` paths, renders and sanitizes HTML via `parseMarkdownToHtml()` (supporting alert callouts, syntax highlighting, heading anchors, Mermaid diagrams, and safe external links), and returns a normalized `ProductItem`.
 ```ts
 const product = DataCache.parseAppMarkdown(rawMarkdownText, 'my-tool');
 ```
@@ -118,18 +118,19 @@ Loads pre-indexed blog JSON (0 Firestore reads), normalizes tags/slugs, sorts de
 
 ## 2. Sanitization Service (`sanitizer.ts`)
 
-### `sanitizeUrl(url: unknown, defaultUrl = '#'): string`
-Strips ASCII control characters and blocks dangerous URI schemes (`javascript:`, `vbscript:`, `data:`, `blob:`). Allows safe relative paths, `#anchors`, `http:`, `https:`, `mailto:`, and `tel:`.
+### `sanitizeUrl(url: unknown, defaultUrl = '#', allowImageDataUri = true): string`
+Strips ASCII control characters (`\x00-\x1F`, `\x7F-\x9F`), returns the **cleaned** string (never raw), and blocks dangerous URI schemes (`javascript:`, `vbscript:`, `data:`, `blob:`, `file:`). Pass `allowImageDataUri = false` for navigation/form attributes (`href`, `action`, `formaction`, `ping`, `xlink:href`). Allows safe relative paths, `#anchors`, `http:`, `https:`, `mailto:`, and `tel:`.
 ```ts
 import { sanitizeUrl } from 'eg-web-core';
 
-sanitizeUrl('javascript:alert(1)');       // '#'
-sanitizeUrl('https://example.com/docs');  // 'https://example.com/docs'
-sanitizeUrl('/blog?id=10');               // '/blog?id=10'
+sanitizeUrl('java\x00script:alert(1)');                          // '#'
+sanitizeUrl('data:image/svg+xml;base64,PHN2Zz4=', '#', false);   // '#'
+sanitizeUrl('https://example.com/docs');                         // 'https://example.com/docs'
+sanitizeUrl('/blog?id=10');                                      // '/blog?id=10'
 ```
 
 ### `sanitizeHtml(html: string): string`
-Defense-in-depth HTML sanitizer using regex stripping + sandboxed `DOMParser` DOM traversal to remove `<script>`, `<iframe>`, `<object>`, `<embed>`, `<applet>`, inline `on*` event attributes, and unsafe URLs on `href`/`src`/`action`.
+Defense-in-depth HTML sanitizer using regex stripping + sandboxed `DOMParser` DOM traversal to remove `<script>`, `<style>`, `<iframe>`, `<object>`, `<embed>`, `<applet>`, `<form>`, `<base>`, `<meta>`, `<link>`, inline `on*` event attributes, and unsafe URLs on `href`/`src`/`srcset`/`poster`/`background`/`action`/`formaction`/`ping`/`xlink:href`. Pass 1 delegates URL attribute rewriting directly to `sanitizeUrl()`, ensuring SSR/Node environments without `DOMParser` remain protected against control-character obfuscation and `data:text/html` payloads.
 ```ts
 import { sanitizeHtml } from 'eg-web-core';
 
@@ -152,7 +153,8 @@ const safeHtml = sanitizeHtml('<p onclick="hack()">Hello</p><script>evil()</scri
 
 | Function | Signature | Description & Example |
 | :--- | :--- | :--- |
-| **`computePinHash`** | `(pin: string, salt?: string) => Promise<string>` | Computes lowercase hex SHA-256 digest of `pin + salt` via `crypto.subtle.digest`. |
+| **`computePinHash`** | `(pin: string, salt?: string) => Promise<string>` | Computes lowercase hex SHA-256 digest of `pin + salt` via `crypto.subtle.digest` (legacy compatibility). |
+| **`computePinHashPBKDF2`** | `(pin: string, salt?: string, iterations?: number) => Promise<string>` | Computes key-stretched PBKDF2-HMAC-SHA-256 derived key (default `100000` iterations) for new admin credential provisioning. |
 | **`getClientIP`** | `() => Promise<string>` | Fetches public IPv4 (`api.ipify.org`) with 3-second abort timeout; returns `'unknown'` offline. |
 | **`sanitizeIPKey`** | `(ip: string) => string` | Converts `'103.12.34.56'` -> `'103_12_34_56'` for Firestore document IDs. |
 | **`checkAdminLockout`** | `(ip: string, options?: { db?, lockoutCollection?, lockoutDurationMs? }) => Promise<AdminLockoutStatus>` | Checks whether IP is currently under a 24-hour brute-force block. |
@@ -162,8 +164,8 @@ const safeHtml = sanitizeHtml('<p onclick="hack()">Hello</p><script>evil()</scri
 | **`isAdminSessionVerified`** | `(uid: string, sessionKey?: string) => boolean` | Checks if `sessionStorage[sessionKey]` matches `uid`. |
 | **`setAdminSessionVerified`** | `(uid: string, sessionKey?: string) => void` | Marks `uid` PIN-verified for the current browser tab session. |
 | **`clearAdminSession`** | `(sessionKey?: string) => void` | Clears verified session flag from `sessionStorage`. |
-| **`signInWithGooglePopup`** | `(config?: AdminAuthConfig) => Promise<AdminUser>` | Runs lockout check, Firebase Google OAuth popup, and `allowedEmails` whitelist check. |
-| **`verifyAdminPin`** | `(pin: string, user: AdminUser, config?: AdminAuthConfig & AdminPinConfig & { db? }) => Promise<boolean>` | Validates 16-digit PIN hash against `expectedPinHash` or Firestore `admin_security/<uid>`. |
+| **`signInWithGooglePopup`** | `(config?: AdminAuthConfig) => Promise<AdminUser>` | Runs lockout check, Firebase Google OAuth popup, and fail-closed `allowedEmails` whitelist check (set `allowAnyGoogleAccount: true` only to opt out). |
+| **`verifyAdminPin`** | `(pin: string, user: AdminUser, config?: AdminAuthConfig & AdminPinConfig & { db? }) => Promise<{ success: boolean; error?: string }>` | Validates 16-digit PIN hash using constant-time comparison against `expectedPinHash` or Firestore `admin_security/<uid>`. |
 | **`adminSignOut`** | `(config?: { sessionKey?, firebaseConfig?, appName? }) => Promise<void>` | Signs out of Firebase Auth and clears `sessionStorage` PIN verification. |
 
 ### Example: Custom Server-Free Admin Auth Check

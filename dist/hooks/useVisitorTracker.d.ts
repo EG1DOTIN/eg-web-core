@@ -7,9 +7,9 @@ export interface UseVisitorTrackerOptions {
     firebaseConfig?: FirebaseAppConfig;
     /** Target Firestore collection for bucket pagination (default: 'visitor_analytics') */
     firestoreCollection?: string;
-    /** Custom storage key for user consent (default: 'eg_analytics_consent') */
+    /** Custom storage key for user consent (default: 'analytics_consent') */
     consentStorageKey?: string;
-    /** Custom session storage key for session throttling (default: 'eg_v_sess') */
+    /** Custom session storage key for session throttling (default: 'analytics_session') */
     sessionStorageKey?: string;
     /** Callback fired with the assembled telemetry payload */
     onLogReady?: (entry: VisitorLogEntry) => void | Promise<void>;
@@ -23,8 +23,9 @@ export interface UseVisitorTrackerOptions {
 }
 /**
  * Hook to execute non-invasive, privacy-preserving visitor telemetry.
- * Automatically respects user consent ('eg_analytics_consent' !== 'denied')
+ * Automatically respects user consent ('analytics_consent' !== 'denied')
  * and deduplicates writes per browser session.
+ * Set `requireExplicitConsent: true` for strict GDPR opt-in mode.
  *
  * Inherits Firebase configuration and collection names from `<FirebaseProvider>` by default,
  * or allows explicit prop overrides.

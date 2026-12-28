@@ -784,3 +784,47 @@ h6:hover .header-anchor {
 .header-anchor:hover {
   color: var(--eg-color-primary, #10b981);
 }
+
+/* ==========================================================================
+   Print-Friendly Stylesheet (F-09)
+   ========================================================================== */
+@media print {
+  .eg-header,
+  .eg-footer,
+  .eg-consent-banner,
+  .eg-cache-buster,
+  .eg-toast-container,
+  .code-copy-btn,
+  .mermaid-header-actions,
+  .eg-docs-sidebar,
+  .eg-docs-toc,
+  .eg-docs-mobile-bar,
+  .eg-reading-progress {
+    display: none !important;
+  }
+
+  body,
+  .eg-markdown-viewer,
+  .eg-docs-viewer-root {
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+
+  .code-block-wrapper,
+  .table-responsive-wrapper,
+  .mermaid-container {
+    overflow: visible !important;
+    max-width: 100% !important;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.85em;
+    color: #444444;
+  }
+}

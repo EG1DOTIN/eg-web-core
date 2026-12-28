@@ -139,6 +139,11 @@ def main():
             command=["npm", "run", "build"],
             description="Validates clean compilation (tsc && vite build) with zero errors"
         ),
+        CheckTask(
+            name="6. Core Utilities Unit Test Suite",
+            command=["npm", "test"],
+            description="Executes Node built-in unit tests against dist/index.js"
+        ),
     ]
 
     suite_start = time.time()

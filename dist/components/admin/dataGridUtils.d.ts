@@ -18,7 +18,7 @@ export declare function resolveCellValue<T>(row: T, col: DataGridColumn<T>): any
  */
 export declare function compareValues(a: any, b: any, type?: SortType): number;
 /**
- * Escapes a cell value for standard CSV compatibility.
+ * Escapes a cell value for standard CSV compatibility and neutralizes spreadsheet formula injection.
  */
 export declare function formatCsvCell(val: any): string;
 /**

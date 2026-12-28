@@ -58,8 +58,160 @@ export function slugify(text: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+/**
+ * Escapes HTML special characters (`&`, `<`, `>`, `"`, `'`) to prevent HTML and attribute breakout injection.
+ *
+ * @param str Raw string input
+ * @returns HTML-entity-escaped string
+ *
+ * @example
+ * ```ts
+ * escapeHtmlEntities('<a title="x">\'y\'</a>');
+ * ```
+ */
 export function escapeHtmlEntities(str: string): string {
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export interface ParsedFrontmatter {
+  meta: Record<string, any>;
+  body: string;
+}
+
+/**
+ * Parses YAML frontmatter (`--- ... ---`) from Markdown text.
+ * Supports quoted strings, inline `[a, b]` arrays, and one-level nested key/value maps.
+ *
+ * @param raw Raw Markdown text with optional YAML frontmatter block
+ * @returns Parsed `meta` dictionary and remaining Markdown `body`
+ *
+ * @example
+ * ```ts
+ * const { meta, body } = parseFrontmatter('---\ntitle: Hello\n---\n# Body');
+ * ```
+ */
+export function parseFrontmatter(raw: string): ParsedFrontmatter {
+  if (!raw) return { meta: {}, body: '' };
+  const match = raw.match(/^---\s*[\r\n]+([\s\S]*?)[\r\n]+---\s*[\r\n]*([\s\S]*)$/);
+  if (!match) return { meta: {}, body: raw };
+
+  const yamlContent = match[1];
+  const body = match[2] || '';
+  const meta: Record<string, any> = {};
+  const lines = yamlContent.split(/\r?\n/);
+  let currentParentKey: string | null = null;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+
+    const isIndented = /^(\s{2,}|\t)/.test(line);
+    const colonIdx = line.indexOf(':');
+    if (colonIdx === -1) continue;
+
+    const rawKey = line.slice(0, colonIdx).trim();
+    let rawVal: any = line.slice(colonIdx + 1).trim();
+    const hadQuotes =
+      (rawVal.startsWith('"') && rawVal.endsWith('"')) ||
+      (rawVal.startsWith("'") && rawVal.endsWith("'"));
+
+    if (hadQuotes) {
+      rawVal = rawVal.slice(1, -1);
+    } else if (rawVal.startsWith('[') && rawVal.endsWith(']')) {
+      rawVal = rawVal
+        .slice(1, -1)
+        .split(',')
+        .map((item: string) => item.trim().replace(/^["']|["']$/g, ''))
+        .filter(Boolean);
+    }
+
+    if (isIndented && currentParentKey) {
+      if (!meta[currentParentKey] || typeof meta[currentParentKey] !== 'object' || Array.isArray(meta[currentParentKey])) {
+        meta[currentParentKey] = {};
+      }
+      meta[currentParentKey][rawKey] = rawVal;
+    } else if (rawVal === '' && !hadQuotes) {
+      currentParentKey = rawKey;
+      meta[currentParentKey] = {};
+    } else {
+      currentParentKey = null;
+      meta[rawKey] = rawVal;
+    }
+  }
+
+  return { meta, body };
+}
+
+export interface TocHeading {
+  level: number;
+  text: string;
+  id: string;
+}
+
+/**
+ * Extracts Markdown headings (default H2 and H3) for Table of Contents navigation.
+ * Skips fenced code blocks, strips inline Markdown formatting, reuses `slugify()`,
+ * and deduplicates repeated heading slugs with numeric suffixes (`-1`, `-2`, ...).
+ *
+ * @param markdown Raw Markdown content
+ * @param levels Heading levels to include (default: [2, 3])
+ * @returns Ordered list of TocHeading items
+ *
+ * @example
+ * ```ts
+ * const toc = extractTocHeadings('## Overview\n```bash\n## not a heading\n```\n## Details');
+ * ```
+ */
+export function extractTocHeadings(markdown: string, levels: number[] = [2, 3]): TocHeading[] {
+  if (!markdown) return [];
+  const levelSet = new Set(levels);
+  const lines = markdown.split(/\r?\n/);
+  const headings: TocHeading[] = [];
+  const seenCounts = new Map<string, number>();
+  let fenceMarker: string | null = null;
+
+  for (const line of lines) {
+    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      if (!fenceMarker) {
+        fenceMarker = marker[0];
+      } else if (marker[0] === fenceMarker) {
+        fenceMarker = null;
+      }
+      continue;
+    }
+    if (fenceMarker) continue;
+
+    const headingMatch = line.match(/^(#{1,6})\s+(.*?)\s*#*$/);
+    if (!headingMatch) continue;
+
+    const level = headingMatch[1].length;
+    if (!levelSet.has(level)) continue;
+
+    const rawText = headingMatch[2].trim();
+    const displayText = rawText
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/[*_~]{1,3}([^*_~]+)[*_~]{1,3}/g, '$1')
+      .replace(/<[^>]*>/g, '')
+      .trim();
+
+    const baseId = slugify(displayText) || 'section';
+    const prevCount = seenCounts.get(baseId) || 0;
+    const id = prevCount === 0 ? baseId : `${baseId}-${prevCount}`;
+    seenCounts.set(baseId, prevCount + 1);
+
+    headings.push({ level, text: displayText, id });
+  }
+
+  return headings;
 }
 
 function isDarkTheme(): boolean {
@@ -111,9 +263,11 @@ export function ensureMermaidLoaded(): Promise<MermaidApi | null> {
         resolve(getGlobalMermaid() || null);
       };
       fbScript.onerror = () => {
-        // Fallback 2: CDN
+        // Fallback 2: Pinned CDN with Subresource Integrity (SHA-384)
         const cdnScript = document.createElement('script');
-        cdnScript.src = 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js';
+        cdnScript.src = 'https://cdn.jsdelivr.net/npm/mermaid@10.9.3/dist/mermaid.min.js';
+        cdnScript.integrity = 'sha384-R63zfMfSwJF4xCR11wXii+QUsbiBIdiDzDbtxia72oGWfkT7WHJfmD/I/eeHPJyT';
+        cdnScript.crossOrigin = 'anonymous';
         cdnScript.async = true;
         cdnScript.onload = () => {
           initMermaid();
@@ -121,6 +275,7 @@ export function ensureMermaidLoaded(): Promise<MermaidApi | null> {
         };
         cdnScript.onerror = () => {
           console.warn('Unable to load Mermaid script.');
+          mermaidLoadingPromise = null;
           resolve(null);
         };
         document.head.appendChild(cdnScript);
@@ -153,7 +308,7 @@ function initMermaid(): void {
             tertiaryColor: '#101015',
           }
         : undefined,
-      securityLevel: 'loose',
+      securityLevel: 'strict',
       fontFamily: 'var(--eg-font-sans, -apple-system, sans-serif)',
     });
   } catch (err) {
@@ -178,7 +333,10 @@ export function ensurePrismLoaded(): Promise<PrismApi | null> {
       fb.src = 'vendor/prism.bundle.js';
       fb.async = true;
       fb.onload = () => resolve(getGlobalPrism() || null);
-      fb.onerror = () => resolve(null);
+      fb.onerror = () => {
+        prismLoadingPromise = null;
+        resolve(null);
+      };
       document.head.appendChild(fb);
     };
     document.head.appendChild(script);
@@ -305,11 +463,11 @@ export function highlightCode(rawCode: string, lang: string): string {
   }
 
   // 2. High-precision procedural syntax highlighter with GitHub Dark palette
-  const isPython = /python|py/i.test(language);
-  const isCpp = /c\+\+|cpp|c|csharp|c#/i.test(language);
-  const isBash = /bash|sh|shell|zsh/i.test(language);
-  const isCss = /css|scss|less/i.test(language);
-  const isJson = /json/i.test(language);
+  const isPython = /^(python|py|python3)$/i.test(language);
+  const isCpp = /^(c|c\+\+|cpp|cc|cxx|h|hpp|csharp|c#|cs)$/i.test(language);
+  const isBash = /^(bash|sh|shell|zsh)$/i.test(language);
+  const isCss = /^(css|scss|sass|less)$/i.test(language);
+  const isJson = /^(json|jsonc)$/i.test(language);
   const isJs = !isPython && !isCpp && !isBash && !isCss && !isJson;
 
   const tokens: Array<{ placeholder: string; html: string }> = [];
@@ -325,28 +483,34 @@ export function highlightCode(rawCode: string, lang: string): string {
 
   let processed = rawCode;
 
-  // Comments
+  // Tokenize comments and strings in a single ordered pass so URLs like "https://..." inside strings
+  // are never misclassified as line comments.
   if (isPython || isBash) {
-    if (isPython) {
-      processed = processed.replace(/("""[\s\S]*?"""|'''[\s\S]*?''')/g, (m) =>
-        storeToken('hljs-comment token comment', m)
-      );
-    }
-    processed = processed.replace(/(#.*$)/gm, (m) => storeToken('hljs-comment token comment', m));
+    const commentAndStringRe = isPython
+      ? /("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|#.*$)/gm
+      : /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|#.*$)/gm;
+    processed = processed.replace(commentAndStringRe, (m) => {
+      if (m.startsWith('#') || (isPython && (m.startsWith('"""') || m.startsWith("'''")))) {
+        return storeToken('hljs-comment token comment', m);
+      }
+      return storeToken('hljs-string token string', m);
+    });
   } else {
-    processed = processed.replace(/(\/\*[\s\S]*?\*\/)/g, (m) => storeToken('hljs-comment token comment', m));
-    processed = processed.replace(/(\/\/.*$)/gm, (m) => storeToken('hljs-comment token comment', m));
+    processed = processed.replace(
+      /(\/\*[\s\S]*?\*\/|\/\/.*$|`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/gm,
+      (m) => {
+        if (m.startsWith('/*') || m.startsWith('//')) {
+          return storeToken('hljs-comment token comment', m);
+        }
+        return storeToken('hljs-string token string', m);
+      }
+    );
   }
 
   // C++ / Preprocessor
   if (isCpp) {
     processed = processed.replace(/^(#\s*[a-zA-Z_]+.*)$/gm, (m) => storeToken('hljs-meta token important', m));
   }
-
-  // Strings (Double, Single, Template literals)
-  processed = processed.replace(/(`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/g, (m) =>
-    storeToken('hljs-string token string', m)
-  );
 
   // JSX / HTML Tags & Components
   if (isJs) {
@@ -439,8 +603,9 @@ export function highlightCode(rawCode: string, lang: string): string {
 
 export function createCustomMarkedRenderer(): InstanceType<typeof marked.Renderer> {
   const renderer = new marked.Renderer();
+  const seenHeadingCounts = new Map<string, number>();
 
-  // Heading with permalink anchor
+  // Heading with deduplicated permalink anchor (matches extractTocHeadings)
   renderer.heading = function (arg1: any, arg2?: any) {
     let depth = 1;
     let text = '';
@@ -453,8 +618,12 @@ export function createCustomMarkedRenderer(): InstanceType<typeof marked.Rendere
       depth = Number(arg2 || 1);
     }
     const clean = text.replace(/<[^>]*>/g, '').trim();
-    const slug = slugify(clean);
-    return `<h${depth} id="${slug}"><span>${text}</span><a href="#${slug}" class="header-anchor" aria-label="Permalink to ${clean}">#</a></h${depth}>\n`;
+    const baseSlug = slugify(clean) || 'section';
+    const prevCount = seenHeadingCounts.get(baseSlug) || 0;
+    const slug = prevCount === 0 ? baseSlug : `${baseSlug}-${prevCount}`;
+    seenHeadingCounts.set(baseSlug, prevCount + 1);
+    const safeLabel = escapeHtmlEntities(clean);
+    return `<h${depth} id="${slug}"><span>${text}</span><a href="#${slug}" class="header-anchor" aria-label="Permalink to ${safeLabel}">#</a></h${depth}>\n`;
   };
 
   // Code & Mermaid blocks
@@ -525,8 +694,9 @@ export function createCustomMarkedRenderer(): InstanceType<typeof marked.Rendere
     }
 
     // Standard Code Block (Vibrant Syntax Highlighting pre-rendered)
-    const displayLang = lang ? lang.toUpperCase() : 'CODE';
-    const highlighted = highlightCode(text, lang);
+    const safeLang = lang.replace(/[^a-zA-Z0-9_-]/g, '');
+    const displayLang = safeLang ? safeLang.toUpperCase() : 'CODE';
+    const highlighted = highlightCode(text, safeLang);
 
     return `
       <div class="code-block-wrapper">
@@ -540,7 +710,7 @@ export function createCustomMarkedRenderer(): InstanceType<typeof marked.Rendere
             <span>Copy</span>
           </button>
         </div>
-        <pre class="language-${lang}"><code class="language-${lang} hljs hljs-rendered">${highlighted}</code></pre>
+        <pre class="language-${safeLang}"><code class="language-${safeLang} hljs hljs-rendered">${highlighted}</code></pre>
       </div>
     `;
   };
@@ -567,7 +737,7 @@ export function createCustomMarkedRenderer(): InstanceType<typeof marked.Rendere
 
     return `
       <figure class="docs-image-figure">
-        <img src="${safeSrc}"${altAttr}${titleAttr} class="docs-image" loading="lazy" />
+        <img src="${escapeHtmlEntities(safeSrc)}"${altAttr}${titleAttr} class="docs-image" loading="lazy" />
         ${title ? `<figcaption class="docs-image-caption">${escapeHtmlEntities(title)}</figcaption>` : ''}
       </figure>
     `;
@@ -629,14 +799,14 @@ export function createCustomMarkedRenderer(): InstanceType<typeof marked.Rendere
 
     if (!href) return text;
     if (href.startsWith('#')) {
-      return `<a href="${href}" class="docs-internal-anchor">${text}</a>`;
+      return `<a href="${escapeHtmlEntities(href)}" class="docs-internal-anchor">${text}</a>`;
     }
 
-    const safeUrl = sanitizeUrl(href);
+    const safeUrl = sanitizeUrl(href, '#', false);
     const titleAttr = title ? ` title="${escapeHtmlEntities(title)}"` : '';
     const isExternal = /^https?:\/\//i.test(safeUrl);
     const targetRel = isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
-    return `<a href="${safeUrl}"${targetRel}${titleAttr}>${text}</a>`;
+    return `<a href="${escapeHtmlEntities(safeUrl)}"${targetRel}${titleAttr}>${text}</a>`;
   };
 
   return renderer;

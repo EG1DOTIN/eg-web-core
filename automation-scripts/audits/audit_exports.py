@@ -47,28 +47,51 @@ def audit_exports() -> int:
 
         # Check components barrel specifically
         if name == "components":
-            admin_barrel = SRC_DIR / "components" / "admin" / "index.ts"
-            if not admin_barrel.exists():
-                errors.append("Missing admin barrel: src/components/admin/index.ts")
-            else:
-                combined_barrel_content += admin_barrel.read_text(encoding="utf-8") + "\n"
-                if "from './admin'" not in barrel_content:
-                    errors.append("src/components/index.ts does not export from './admin'")
+            for sub_name in ("admin", "charts"):
+                sub_barrel = SRC_DIR / "components" / sub_name / "index.ts"
+                if not sub_barrel.exists():
+                    errors.append(f"Missing {sub_name} barrel: src/components/{sub_name}/index.ts")
+                else:
+                    combined_barrel_content += sub_barrel.read_text(encoding="utf-8") + "\n"
+                    if f"from './{sub_name}'" not in barrel_content:
+                        errors.append(f"src/components/index.ts does not export from './{sub_name}'")
 
         # Check theme barrel specifically
         if name == "theme":
             for f in (SRC_DIR / "theme").glob("*.tsx"):
                 combined_barrel_content += f.read_text(encoding="utf-8") + "\n"
 
+    # Also include source exports from the newly added common primitives so named re-exports verify accurately
+    for extra_mod in (
+        SRC_DIR / "components" / "common" / "Toast.tsx",
+        SRC_DIR / "components" / "common" / "Skeleton.tsx",
+    ):
+        if extra_mod.exists():
+            combined_barrel_content += extra_mod.read_text(encoding="utf-8") + "\n"
+
     # Essential symbols that MUST be exported across barrels
     essential_symbols = [
+        # Layout & common
         "Header", "Footer", "ImageSlider", "Container",
         "Modal", "Button", "Badge", "Logo", "SmartScrollButton", "ConsentBanner",
-        "BlogList", "MarkdownViewer", "ContactForm", "ProductGrid", "DocsViewer",
-        "AdminAuthGuard", "AdminLayout", "DataGrid", "StatCard",
-        "AdminAnalyticsView", "AdminMessagesView", "AdminBlogEditor",
+        "ShareModal", "ThemeToggle", "NotificationBell", "CacheBuster",
+        "TotemTicker", "SocialIcons", "Icons",
+        # Content
+        "BlogList", "MarkdownViewer", "ContactForm", "ProductGrid", "ProductDetail",
+        "UpdatesTimeline", "DocsViewer",
+        # Charts (v1.2+)
+        "BarChart", "LineChart", "PieChart", "Histogram", "ScatterPlot", "Sparkline",
+        "ChartContainer", "ChartLegend", "ChartTooltip", "chartUtils",
+        # Admin
+        "AdminAuthGuard", "AdminLayout", "AdminLoginForm", "DataGrid", "dataGridUtils",
+        "StatCard", "AdminAnalyticsView", "AdminMessagesView", "AdminBlogEditor",
+        # Services, hooks & theme
         "DataCache", "visitorTracker", "useVisitorTracker", "useAdminAuth",
-        "ThemeProvider", "useTheme"
+        "useUpdates", "useNotifications", "useDataCache",
+        "ThemeProvider", "useTheme", "FirebaseProvider", "useFirebase",
+        # v1.3 UI primitives & utilities
+        "ToastProvider", "useToast", "ErrorBoundary", "Skeleton", "CardSkeleton",
+        "TableSkeleton", "CommandPalette",
     ]
 
     for symbol in essential_symbols:

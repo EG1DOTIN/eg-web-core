@@ -10,6 +10,10 @@ export interface DocArticle {
 export interface DocsViewerProps {
     articles: DocArticle[];
     defaultArticleId?: string;
+    /** Sync active article ID with URL query parameter (`?doc=<id>`) for bookmarking & sharing (default: false). */
+    syncUrl?: boolean;
+    /** Show a thin sticky reading progress bar at the top of the viewport (default: false). */
+    showReadingProgress?: boolean;
     className?: string;
     style?: React.CSSProperties;
 }

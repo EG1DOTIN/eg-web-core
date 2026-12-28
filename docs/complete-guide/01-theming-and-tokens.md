@@ -21,18 +21,29 @@ export const STORAGE_KEY = 'eg_theme';
 | Prop | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `children` | `React.ReactNode` | **Required** | Wrapped application subtree |
-| `defaultTheme` | `EgTheme` | `'light-gray'` | Initial theme when no saved preference exists in `localStorage` |
+| `defaultTheme` | `EgTheme \| 'system'` | `'light-gray'` | Initial theme when no saved preference exists in `localStorage`. Pass `'system'` to follow OS `prefers-color-scheme`. |
 | `storageKey` | `string` | `'eg_theme'` | `localStorage` key used to persist active theme |
+| `allowedThemes` | `EgTheme[]` | `THEMES` | Restricts selectable/cycled themes |
+| `syncStorageKeys` | `string[]` | `undefined` | Optional additional `localStorage` keys mirrored with `'dark' \| 'light'` on theme change |
+| `onThemeChange` | `(theme: EgTheme, isDark: boolean) => void` | `undefined` | Optional callback invoked whenever the active theme changes |
 
 ### `ThemeContextValue` (Returned by `useTheme()`)
 | Property / Method | Type | Description |
 | :--- | :--- | :--- |
 | `theme` | `EgTheme` | Active theme identifier |
-| `setTheme` | `(theme: EgTheme) => void` | Sets theme and updates `document.documentElement[data-theme]` |
-| `cycleTheme` | `() => void` | Cycles sequentially through `THEMES` |
+| `setTheme` | `(theme: EgTheme) => void` | Sets theme and updates `document.documentElement[data-theme]` & `document.body` classes |
+| `toggleTheme` | `() => void` | Toggles between light and dark presets (or between the two entries in `allowedThemes`) |
+| `cycleTheme` | `() => void` | Cycles sequentially through `allowedThemes` |
 | `isDark` | `boolean` | `true` for `'dark'`, `'crystal'`, `'clamui-dark'`, and `'slate-dark'` |
-| `crystalIndex` | `number` | Active crystal gradient index (`1`–`6`) |
-| `cycleCrystalTheme` | `() => void` | Advances `crystalIndex` for `.crystal-theme-1..6` gradients |
+| `allowedThemes` | `EgTheme[]` | Active theme list configured on `<ThemeProvider>` |
+
+### `usePrefersColorScheme()`
+Subscribes to OS `prefers-color-scheme: dark` media query changes with automatic cleanup:
+```ts
+import { usePrefersColorScheme } from 'eg-web-core';
+
+const osScheme = usePrefersColorScheme(); // 'dark' | 'light'
+```
 
 ### Example: Theme Switcher Component
 ```tsx
@@ -40,17 +51,20 @@ import React from 'react';
 import { ThemeProvider, useTheme, THEMES, Button } from 'eg-web-core';
 
 function ThemeControlPanel() {
-  const { theme, setTheme, cycleTheme, isDark, crystalIndex, cycleCrystalTheme } = useTheme();
+  const { theme, setTheme, toggleTheme, cycleTheme, isDark, allowedThemes } = useTheme();
 
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
       <span>
         Active: <strong>{theme}</strong> ({isDark ? 'Dark' : 'Light'})
       </span>
+      <Button size="sm" variant="outline" onClick={toggleTheme}>
+        Toggle Theme
+      </Button>
       <Button size="sm" variant="outline" onClick={cycleTheme}>
         Cycle Theme
       </Button>
-      {THEMES.map((t) => (
+      {allowedThemes.map((t) => (
         <Button
           key={t}
           size="sm"
@@ -60,11 +74,6 @@ function ThemeControlPanel() {
           {t}
         </Button>
       ))}
-      {theme === 'crystal' && (
-        <Button size="sm" variant="secondary" onClick={cycleCrystalTheme}>
-          Crystal #{crystalIndex}
-        </Button>
-      )}
     </div>
   );
 }
@@ -79,11 +88,11 @@ export function AppRoot() {
 ```
 
 ### `getFoucPreventScript(storageKey?, defaultTheme?)`
-Returns an inline script string you can inject into `<head>` during SSR or static HTML generation:
+Returns an inline script string you can inject into `<head>` during SSR or static HTML generation. Parameters are safely escaped with `JSON.stringify()`, and passing `'system'` resolves `prefers-color-scheme`:
 ```tsx
 import { getFoucPreventScript } from 'eg-web-core';
 
-const scriptContent = getFoucPreventScript('portal_theme', 'dark');
+const scriptContent = getFoucPreventScript('portal_theme', 'system');
 // <script dangerouslySetInnerHTML={{ __html: scriptContent }} />
 ```
 

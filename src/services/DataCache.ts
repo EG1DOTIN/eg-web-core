@@ -1,5 +1,4 @@
-import { marked } from 'marked';
-import { sanitizeHtml } from './sanitizer';
+import { parseFrontmatter, parseMarkdownToHtml } from './markdownEnhancer';
 
 export interface ProductButton {
   label?: string;
@@ -106,7 +105,18 @@ export class DataCacheService {
   public news: NewsItem[] | null = null;
   public pages: Record<string, PageContent> | null = null;
 
-  private registeredPrefixes: Set<string> = new Set(['cache_', 'gh_version_', 'analytics_']);
+  private memoryTimestamps: Record<string, number> = {};
+
+  private registeredPrefixes: Set<string> = new Set([
+    'cache_',
+    'gh_version_',
+    'analytics_',
+    'eg_apps_cache_',
+    'eg_website_content_',
+    'eg_blogs_cache_',
+    'eg_gh_releases_',
+    'eg_gh_ratelimit_',
+  ]);
   private registeredKeys: Set<string> = new Set(['analytics_consent', 'analytics_optout', 'analytics_session']);
 
   private CACHE_TTL_DEV = 60000; // 60s
@@ -139,6 +149,15 @@ export class DataCacheService {
 
   private getTTL(): number {
     return this.isDev() ? this.CACHE_TTL_DEV : this.CACHE_TTL_PROD;
+  }
+
+  private isMemoryFresh(key: 'products' | 'blogs' | 'news'): boolean {
+    const ts = this.memoryTimestamps[key];
+    return typeof ts === 'number' && Date.now() - ts < this.getTTL();
+  }
+
+  private markMemoryFresh(key: 'products' | 'blogs' | 'news'): void {
+    this.memoryTimestamps[key] = Date.now();
   }
 
   private getPersistent<T>(key: string): T | null {
@@ -175,6 +194,7 @@ export class DataCacheService {
       this.news = null;
       this.pages = null;
       this.blogs = null;
+      this.memoryTimestamps = {};
       try {
         const prefixes = Array.from(this.registeredPrefixes);
         const keys = this.registeredKeys;
@@ -212,10 +232,11 @@ export class DataCacheService {
    * Fetches news items
    */
   public async getNews(contentUrl = 'data/website_content.json'): Promise<NewsItem[]> {
-    if (this.news && this.news.length > 0) return this.news;
+    if (this.news && this.news.length > 0 && this.isMemoryFresh('news')) return this.news;
     const content = await this.getWebsiteContent(contentUrl);
     if (content && Array.isArray(content.news)) {
       this.news = content.news;
+      this.markMemoryFresh('news');
       return this.news;
     }
     return [];
@@ -251,47 +272,9 @@ export class DataCacheService {
    */
   public parseAppMarkdown(rawText: string, defaultSlug?: string): ProductItem | null {
     if (!rawText) return null;
-    const match = rawText.match(/^---\s*[\r\n]+([\s\S]*?)[\r\n]+---\s*[\r\n]*([\s\S]*)$/);
-    if (!match) return null;
-
-    const yamlContent = match[1];
-    const markdownBody = (match[2] || '').trim();
-    const meta: Record<string, any> = {};
-    const lines = yamlContent.split(/\r?\n/);
-    let currentParentKey: string | null = null;
-
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-
-      const isIndented = /^(\s{2,}|\t)/.test(line);
-      const colonIdx = line.indexOf(':');
-      if (colonIdx === -1) continue;
-
-      const rawKey = line.slice(0, colonIdx).trim();
-      let rawVal = line.slice(colonIdx + 1).trim();
-      const hadQuotes = (rawVal.startsWith('"') && rawVal.endsWith('"')) || (rawVal.startsWith("'") && rawVal.endsWith("'"));
-
-      if (hadQuotes) {
-        rawVal = rawVal.slice(1, -1);
-      }
-
-      if (isIndented && currentParentKey) {
-        if (!meta[currentParentKey] || typeof meta[currentParentKey] !== 'object') {
-          meta[currentParentKey] = {};
-        }
-        meta[currentParentKey][rawKey] = rawVal;
-      } else {
-        if (rawVal === '' && !hadQuotes) {
-          currentParentKey = rawKey;
-          meta[currentParentKey] = {};
-        } else {
-          currentParentKey = null;
-          meta[rawKey] = rawVal;
-        }
-      }
-    }
+    if (!/^---\s*[\r\n]+[\s\S]*?[\r\n]+---/.test(rawText)) return null;
+    const { meta, body } = parseFrontmatter(rawText);
+    const markdownBody = body.trim();
 
     // Normalize relative asset paths (../../assets/, ./assets/, assets/) to /assets/ for web rendering
     const normalizedBody = (markdownBody || '')
@@ -300,9 +283,9 @@ export class DataCacheService {
 
     let bodyHtml = '';
     try {
-      bodyHtml = sanitizeHtml(marked.parse(normalizedBody) as string);
+      bodyHtml = parseMarkdownToHtml(normalizedBody);
     } catch {
-      bodyHtml = sanitizeHtml('<p>' + normalizedBody.replace(/\n\n+/g, '</p><p>') + '</p>');
+      bodyHtml = parseMarkdownToHtml(normalizedBody.replace(/\n\n+/g, '\n\n'));
     }
 
     const productName = meta.name || meta.product_name || meta.title || defaultSlug || 'Unknown App';
@@ -375,7 +358,7 @@ export class DataCacheService {
       : 'data/apps/';
     const filterActive = options.filterActive !== false;
 
-    if (this.products && this.products.length > 0) {
+    if (this.products && this.products.length > 0 && this.isMemoryFresh('products')) {
       return filterActive
         ? this.products.filter((p) => p.active === '1' || p.active === 1 || p.active === true || p.active === undefined)
         : this.products;
@@ -394,6 +377,7 @@ export class DataCacheService {
     const cached = this.getPersistent<ProductItem[]>(cacheKey);
     if (cached && Array.isArray(cached) && cached.length > 0) {
       this.products = cached;
+      this.markMemoryFresh('products');
       return filterActive
         ? cached.filter((p) => p.active === '1' || p.active === 1 || p.active === true || p.active === undefined)
         : cached;
@@ -447,6 +431,7 @@ export class DataCacheService {
         });
 
         this.products = validApps;
+        this.markMemoryFresh('products');
         this.setPersistent(cacheKey, validApps);
         return filterActive
           ? validApps.filter((p) => p.active === '1' || p.active === 1 || p.active === true || p.active === undefined)
@@ -472,6 +457,7 @@ export class DataCacheService {
       });
 
       this.products = data;
+      this.markMemoryFresh('products');
       this.setPersistent(cacheKey, data);
       return filterActive
         ? data.filter((p) => p.active === '1' || p.active === 1 || p.active === true || p.active === undefined)
@@ -645,33 +631,9 @@ export class DataCacheService {
    */
   public parseBlogMarkdown(rawText: string, defaultId?: string): BlogPostItem | null {
     if (!rawText) return null;
-    const match = rawText.match(/^---\s*[\r\n]+([\s\S]*?)[\r\n]+---\s*[\r\n]+([\s\S]*)$/);
-    if (!match) return null;
-
-    const yamlContent = match[1];
-    const markdownBody = (match[2] || '').trim();
-    const meta: Record<string, any> = {};
-    const lines = yamlContent.split(/\r?\n/);
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-
-      const colonIdx = line.indexOf(':');
-      if (colonIdx === -1) continue;
-
-      const rawKey = line.slice(0, colonIdx).trim();
-      let rawVal: any = line.slice(colonIdx + 1).trim();
-
-      if ((rawVal.startsWith('"') && rawVal.endsWith('"')) || (rawVal.startsWith("'") && rawVal.endsWith("'"))) {
-        rawVal = rawVal.slice(1, -1);
-      } else if (rawVal.startsWith('[') && rawVal.endsWith(']')) {
-        const inner = rawVal.slice(1, -1);
-        rawVal = inner.split(',').map((item: string) => item.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
-      }
-
-      meta[rawKey] = rawVal;
-    }
+    if (!/^---\s*[\r\n]+[\s\S]*?[\r\n]+---/.test(rawText)) return null;
+    const { meta, body } = parseFrontmatter(rawText);
+    const markdownBody = body.trim();
 
     const cleanId = String(meta.id || defaultId || '').trim().replace(/^id/i, '');
     const title = meta.title || meta.heading || `Blog ${cleanId}`;
@@ -713,7 +675,7 @@ export class DataCacheService {
     blogDir = 'data/blog/',
     blogIds?: string[]
   ): Promise<BlogPostItem[]> {
-    if (this.blogs && this.blogs.length > 0) return this.blogs;
+    if (this.blogs && this.blogs.length > 0 && this.isMemoryFresh('blogs')) return this.blogs;
 
     const cacheKey = `eg_blogs_cache_v3_${encodeURIComponent(indexUrl)}`;
     const cached = this.getPersistent<BlogPostItem[]>(cacheKey);
@@ -753,6 +715,7 @@ export class DataCacheService {
           });
 
           this.blogs = normalized;
+          this.markMemoryFresh('blogs');
           this.setPersistent(cacheKey, normalized);
           return normalized;
         }
@@ -793,6 +756,7 @@ export class DataCacheService {
 
       if (valid.length > 0) {
         this.blogs = valid;
+        this.markMemoryFresh('blogs');
         this.setPersistent(cacheKey, valid);
         return valid;
       }

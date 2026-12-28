@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { sanitizeHtml } from '../../services/sanitizer';
-import { parseMarkdownToHtml, enhanceMarkdownContainer } from '../../services/markdownEnhancer';
+import { parseMarkdownToHtml, enhanceMarkdownContainer, extractTocHeadings } from '../../services/markdownEnhancer';
 import './DocsViewer.css';
 
 export interface DocArticle {
@@ -15,6 +15,10 @@ export interface DocArticle {
 export interface DocsViewerProps {
   articles: DocArticle[];
   defaultArticleId?: string;
+  /** Sync active article ID with URL query parameter (`?doc=<id>`) for bookmarking & sharing (default: false). */
+  syncUrl?: boolean;
+  /** Show a thin sticky reading progress bar at the top of the viewport (default: false). */
+  showReadingProgress?: boolean;
   className?: string;
   style?: React.CSSProperties;
 }
@@ -36,10 +40,28 @@ export interface DocsViewerProps {
 export const DocsViewer: React.FC<DocsViewerProps> = ({
   articles,
   defaultArticleId,
+  syncUrl = false,
+  showReadingProgress = false,
   className = '',
   style = {},
 }) => {
-  const [activeId, setActiveId] = useState(defaultArticleId || articles[0]?.id || '');
+  const resolveInitialArticleId = () => {
+    if (syncUrl && typeof window !== 'undefined') {
+      try {
+        const paramId = new URLSearchParams(window.location.search).get('doc');
+        if (paramId && articles.some((a) => a.id === paramId)) {
+          return paramId;
+        }
+      } catch {
+        // Ignore URL parsing errors
+      }
+    }
+    return defaultArticleId || articles[0]?.id || '';
+  };
+
+  const [activeId, setActiveId] = useState(resolveInitialArticleId);
+  const [activeHeadingId, setActiveHeadingId] = useState<string>('');
+  const [readingProgress, setReadingProgress] = useState<number>(0);
   const [search, setSearch] = useState('');
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
   const [copiedRaw, setCopiedRaw] = useState(false);
@@ -47,11 +69,26 @@ export const DocsViewer: React.FC<DocsViewerProps> = ({
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = (msg: string) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2500);
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 2500);
   };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   // Close mobile drawer on desktop resize
   useEffect(() => {
@@ -104,33 +141,93 @@ export const DocsViewer: React.FC<DocsViewerProps> = ({
   const prevArticle = activeArticleIndex > 0 ? articles[activeArticleIndex - 1] : null;
   const nextArticle = activeArticleIndex < articles.length - 1 ? articles[activeArticleIndex + 1] : null;
 
-  // Extract headings (## and ###) for Table of Contents
+  // Extract headings (## and ###) for Table of Contents (skipping fenced code blocks)
   const tableOfContents = useMemo(() => {
     if (!activeArticle?.content) return [];
-    const lines = activeArticle.content.split('\n');
-    const toc: Array<{ level: number; text: string; id: string }> = [];
-
-    lines.forEach((line) => {
-      if (line.startsWith('## ') || line.startsWith('### ')) {
-        const level = line.startsWith('## ') ? 2 : 3;
-        const text = line.replace(/^#{2,3}\s+/, '').trim();
-        const id = text
-          .toLowerCase()
-          .replace(/[^\w\s-]/g, '')
-          .replace(/[\s_-]+/g, '-')
-          .replace(/^-+|-+$/g, '');
-        toc.push({ level, text, id });
-      }
-    });
-
-    return toc;
+    return extractTocHeadings(activeArticle.content, [2, 3]);
   }, [activeArticle]);
+
+  // Sync active article ID with URL query param when enabled (F-04)
+  useEffect(() => {
+    if (!syncUrl || typeof window === 'undefined' || !activeId) return;
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('doc') !== activeId) {
+        url.searchParams.set('doc', activeId);
+        window.history.replaceState(null, '', url.toString());
+      }
+    } catch {
+      // Ignore history API restrictions
+    }
+  }, [syncUrl, activeId]);
+
+  useEffect(() => {
+    if (!syncUrl || typeof window === 'undefined') return;
+    const handlePopState = () => {
+      const paramId = new URLSearchParams(window.location.search).get('doc');
+      if (paramId && articles.some((a) => a.id === paramId)) {
+        setActiveId(paramId);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [syncUrl, articles]);
 
   // Render sanitized HTML using universal markdownEnhancer
   const renderedHtml = useMemo(() => {
     if (!activeArticle?.content) return '';
     return sanitizeHtml(parseMarkdownToHtml(activeArticle.content));
   }, [activeArticle]);
+
+  // Reset scroll spy and progress indicators when switching articles
+  useEffect(() => {
+    setActiveHeadingId('');
+    setReadingProgress(0);
+  }, [activeId]);
+
+  // Highlight active heading in TOC using IntersectionObserver (F-08)
+  useEffect(() => {
+    if (!contentRef.current || tableOfContents.length === 0 || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+    const escapeId = (id: string) =>
+      typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(id)
+        : id.replace(/[^a-zA-Z0-9_-]/g, '\\$&');
+    const headingEls = tableOfContents
+      .map((item) => contentRef.current?.querySelector<HTMLElement>(`#${escapeId(item.id)}`))
+      .filter((el): el is HTMLElement => Boolean(el));
+    if (headingEls.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]?.target?.id) {
+          setActiveHeadingId(visible[0].target.id);
+        }
+      },
+      { rootMargin: '-80px 0px -70% 0px', threshold: 0.1 }
+    );
+
+    headingEls.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [renderedHtml, tableOfContents]);
+
+  // Track window scroll progress when enabled (F-07)
+  useEffect(() => {
+    if (!showReadingProgress || typeof window === 'undefined') return;
+    const onScroll = () => {
+      const docEl = document.documentElement;
+      const scrollTop = window.scrollY || docEl.scrollTop;
+      const maxScroll = Math.max(1, docEl.scrollHeight - window.innerHeight);
+      setReadingProgress(Math.min(100, Math.max(0, (scrollTop / maxScroll) * 100)));
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [showReadingProgress]);
 
   // Enhance rendered Markdown with Mermaid diagrams, dark code blocks, and copy buttons
   useEffect(() => {
@@ -285,6 +382,27 @@ export const DocsViewer: React.FC<DocsViewerProps> = ({
       className={`eg-docs-viewer-root ${className}`.trim()}
       style={style}
     >
+      {showReadingProgress && (
+        <div
+          className="eg-reading-progress"
+          role="progressbar"
+          aria-valuenow={Math.round(readingProgress)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Reading progress"
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            height: '3px',
+            width: `${readingProgress}%`,
+            background: 'var(--eg-color-primary, #10b981)',
+            zIndex: 10000,
+            transition: 'width 80ms linear',
+            pointerEvents: 'none',
+          }}
+        />
+      )}
       {/* Mobile Drawer Backdrop */}
       {mobileDrawerOpen && (
         <div
@@ -676,24 +794,32 @@ export const DocsViewer: React.FC<DocsViewerProps> = ({
           <span style={{ fontSize: '12px', color: '#94a3b8' }}>Overview</span>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            {tableOfContents.map((heading, idx) => (
-              <a
-                key={idx}
-                href={`#${heading.id}`}
-                style={{
-                  fontSize: heading.level === 2 ? '12.5px' : '11.5px',
-                  paddingLeft: heading.level === 2 ? '0px' : '12px',
-                  color: 'var(--eg-text-secondary, #64748b)',
-                  textDecoration: 'none',
-                  lineHeight: 1.4,
-                  transition: 'color 0.15s ease',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--eg-color-primary, #10b981)')}
-                onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--eg-text-secondary, #64748b)')}
-              >
-                {heading.text}
-              </a>
-            ))}
+            {tableOfContents.map((heading, idx) => {
+              const isCurrent = activeHeadingId === heading.id;
+              return (
+                <a
+                  key={idx}
+                  href={`#${heading.id}`}
+                  aria-current={isCurrent ? 'location' : undefined}
+                  style={{
+                    fontSize: heading.level === 2 ? '12.5px' : '11.5px',
+                    paddingLeft: heading.level === 2 ? '8px' : '18px',
+                    borderLeft: isCurrent
+                      ? '2px solid var(--eg-color-primary, #10b981)'
+                      : '2px solid transparent',
+                    color: isCurrent
+                      ? 'var(--eg-color-primary, #10b981)'
+                      : 'var(--eg-text-secondary, #64748b)',
+                    fontWeight: isCurrent ? 600 : 400,
+                    textDecoration: 'none',
+                    lineHeight: 1.4,
+                    transition: 'color 0.15s ease, border-color 0.15s ease',
+                  }}
+                >
+                  {heading.text}
+                </a>
+              );
+            })}
           </div>
         )}
       </aside>

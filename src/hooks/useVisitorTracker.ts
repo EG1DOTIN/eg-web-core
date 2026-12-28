@@ -20,9 +20,9 @@ export interface UseVisitorTrackerOptions {
   firebaseConfig?: FirebaseAppConfig;
   /** Target Firestore collection for bucket pagination (default: 'visitor_analytics') */
   firestoreCollection?: string;
-  /** Custom storage key for user consent (default: 'eg_analytics_consent') */
+  /** Custom storage key for user consent (default: 'analytics_consent') */
   consentStorageKey?: string;
-  /** Custom session storage key for session throttling (default: 'eg_v_sess') */
+  /** Custom session storage key for session throttling (default: 'analytics_session') */
   sessionStorageKey?: string;
   /** Callback fired with the assembled telemetry payload */
   onLogReady?: (entry: VisitorLogEntry) => void | Promise<void>;
@@ -37,8 +37,9 @@ export interface UseVisitorTrackerOptions {
 
 /**
  * Hook to execute non-invasive, privacy-preserving visitor telemetry.
- * Automatically respects user consent ('eg_analytics_consent' !== 'denied')
+ * Automatically respects user consent ('analytics_consent' !== 'denied')
  * and deduplicates writes per browser session.
+ * Set `requireExplicitConsent: true` for strict GDPR opt-in mode.
  *
  * Inherits Firebase configuration and collection names from `<FirebaseProvider>` by default,
  * or allows explicit prop overrides.
@@ -74,6 +75,8 @@ export const useVisitorTracker = ({
   const activeConsentKey = consentStorageKey || CONSENT_STORAGE_KEY;
   const activeSessionKey = sessionStorageKey || SESSION_STORAGE_KEY;
   const isTrackingRef = useRef(false);
+  const onLogReadyRef = useRef(onLogReady);
+  onLogReadyRef.current = onLogReady;
 
   useEffect(() => {
     if (!enabled) return;
@@ -123,8 +126,8 @@ export const useVisitorTracker = ({
           }
         }
 
-        if (onLogReady) {
-          Promise.resolve(onLogReady(entry)).catch((err) => {
+        if (onLogReadyRef.current) {
+          Promise.resolve(onLogReadyRef.current(entry)).catch((err) => {
             console.warn('[useVisitorTracker] Custom log handler error:', err);
           });
         }
@@ -157,6 +160,6 @@ export const useVisitorTracker = ({
       window.removeEventListener('analytics_consent_changed', handleConsentChange as EventListener);
       window.removeEventListener('eg_consent_changed', handleConsentChange as EventListener);
     };
-  }, [activeAppName, activeConfig, targetCollection, activeConsentKey, activeSessionKey, onLogReady, enabled, requireExplicitConsent]);
+  }, [activeAppName, activeConfig, targetCollection, activeConsentKey, activeSessionKey, enabled, requireExplicitConsent]);
 };
 

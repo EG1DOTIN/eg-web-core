@@ -70,8 +70,11 @@ Run all commands from inside `eg-web-core/`:
 # 1. Sync Markdown guides into src/dev/docsData.ts for online DocsViewer
 python3 automation-scripts/sync_docs_data.py
 
-# 2. Run automated integrity checks (exports, markdown links, tokens, security, TypeScript build)
+# 2. Run automated integrity checks (exports, markdown links, tokens, security, TypeScript build, unit tests)
 python3 automation-scripts/run_all_checks.py
+
+# 3. Run unit tests standalone
+npm test
 
 # 3. Build library bundle (ESM, CJS, .d.ts, CSS -> dist/)
 npm run build

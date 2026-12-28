@@ -63,11 +63,15 @@ export function compareValues(a: any, b: any, type: SortType = 'string'): number
 }
 
 /**
- * Escapes a cell value for standard CSV compatibility.
+ * Escapes a cell value for standard CSV compatibility and neutralizes spreadsheet formula injection.
  */
 export function formatCsvCell(val: any): string {
   if (val == null) return '""';
   let str = String(val);
+  // Neutralize Excel/Sheets formula injection vectors (CWE-1236)
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
   if (str.includes('"') || str.includes(',') || str.includes('\n') || str.includes('\r')) {
     str = `"${str.replace(/"/g, '""')}"`;
   }
@@ -86,7 +90,8 @@ export function downloadTextFile(content: string, mimeType: string, fileName: st
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  // Defer revocation so browsers like Safari finish starting the download
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /**

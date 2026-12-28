@@ -261,11 +261,23 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
               notifications.map((item) => (
                 <div
                   key={item.id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => {
                     markAsRead(item.id);
                     if (onNavigate) {
                       onNavigate(allUpdatesUrl);
                       setIsOpen(false);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      markAsRead(item.id);
+                      if (onNavigate) {
+                        onNavigate(allUpdatesUrl);
+                        setIsOpen(false);
+                      }
                     }
                   }}
                   style={{

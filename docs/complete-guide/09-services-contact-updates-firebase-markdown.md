@@ -41,10 +41,10 @@ normalizeGpuRenderer('ANGLE (Intel, Mesa Intel(R) UHD Graphics, OpenGL 4.6)');
 
 #### `getHardwareCoreFingerprint(): string` & `getHardwareFingerprint(): string`
 - `getHardwareCoreFingerprint()`: Cross-browser hash from screen geometry, timezone, platform, CPU cores, and touch points.
-- `getHardwareFingerprint()`: Extended hardware hash adding normalized WebGL GPU renderer so rate limits hold across Chrome/Firefox/Edge/Incognito on the same machine.
+- `getHardwareFingerprint()`: Extended hardware hash adding normalized WebGL GPU renderer so rate limits hold across Chrome/Firefox/Edge/Incognito on the same machine. Memoized per session and explicitly releases its temporary WebGL context via `WEBGL_lose_context`.
 
 #### `getUserIdentityHashes(name?: string, email?: string, contact?: string)`
-Returns deterministic normalized FNV-1a hashes `{ emailHash, contactHash, nameHash }` for cross-browser abuse throttling without storing plaintext PII in rate-limit keys.
+Returns deterministic normalized FNV-1a hashes `{ emailHash, phoneHash, nameHash }` for synchronous local rate-limit checks without storing plaintext PII. Cloud rate-limit lookups and writes (`checkCloudContactRateLimit`, `recordCloudContactRateLimit`) use domain-separated Web Crypto `SHA-256` keys (`hashCloudIdentityKey`, truncated to 32 hex chars).
 
 #### `checkContactRateLimit(optionsOrKey?, rateLimitHours = 24, allowLocalhostBypass = false)`
 Checks `localStorage` and machine/identity rate-limit registries to see whether the client is currently rate-limited.
@@ -63,13 +63,13 @@ Records local rate-limit timestamp for machine fingerprint and contact credentia
 Clears local (and optionally cloud) rate-limit records — useful in automated tests or admin reset tools.
 
 #### `flushOfflineContactMessages(db: any, collectionName = 'messages', transformPayload?): Promise<number>`
-Uploads any inquiries queued in `localStorage['eg_offline_contact_messages']` once network/Firestore connectivity returns. Returns count of flushed messages.
+Uploads any inquiries queued in `localStorage['eg_offline_contact_messages']` once network/Firestore connectivity returns, using Firestore `FieldValue.serverTimestamp()` (when available) so flushed writes satisfy `createdAt == request.time` security rules. Returns count of flushed messages.
 
 #### `submitContactInquiry(payload: ContactMessagePayload, options?: SubmitContactOptions): Promise<SubmitContactResult>`
 End-to-end submission pipeline:
 1. Validates & sanitizes inputs.
-2. Evaluates local + cloud rate limits.
-3. Delegates to `options.onSubmit` if provided, otherwise writes to Firestore (with `transformPayload` support) or falls back to the offline `localStorage` queue.
+2. Evaluates local + cloud rate limits (honors `allowLocalhostBypass` on `localhost` / `127.0.0.1` / `[::1]`).
+3. Delegates to `options.onSubmit` if provided (recording local rate limit only on success), otherwise writes to Firestore (with `transformPayload` support) or falls back to the offline `localStorage` queue.
 4. Flushes pending offline messages and records rate-limit timestamps.
 
 ```ts
@@ -130,8 +130,8 @@ updates.forEach((u) => {
 
 ### Exported Constant & Functions
 - **`DEFAULT_FIREBASE_CONFIG: FirebaseAppConfig`** — Empty placeholder config object (`apiKey`, `authDomain`, `projectId`, etc.).
-- **`ensureFirebaseSDK(): Promise<any>`** — Dynamically injects Firebase compat `app` + `firestore` scripts into `<head>` idempotently.
-- **`ensureFirebaseAuthSDK(): Promise<any>`** — Dynamically injects Firebase compat `app` + `firestore` + `auth` scripts into `<head>`.
+- **`ensureFirebaseSDK(): Promise<any>`** — Dynamically injects Firebase compat `10.5.0` (`app` + `firestore`) scripts verified with SHA-384 Subresource Integrity (`integrity` + `crossOrigin="anonymous"`), waiting cleanly if an identical script tag is still loading.
+- **`ensureFirebaseAuthSDK(): Promise<any>`** — Dynamically injects Firebase compat `10.5.0` (`app` + `firestore` + `auth`) scripts with SHA-384 SRI verification.
 - **`initFirebase(config?: FirebaseAppConfig, appName?: string, options?: { includeAuth?: boolean })`** — Idempotently initializes named or default Firebase app and returns `{ app, db, auth }`.
 - **`getFirestore(config?, appName?): Promise<any>`** — Convenience helper returning initialized Firestore `db` instance.
 - **`getFirebaseAuth(config?, appName?): Promise<any>`** — Convenience helper returning initialized Firebase `auth` instance.
@@ -156,12 +156,14 @@ const sameDb = await getFirestore();
 | Function | Signature | Description |
 | :--- | :--- | :--- |
 | **`slugify`** | `(text: string) => string` | Converts heading text into URL-safe anchor slug (`"API Guide v2"` -> `"api-guide-v2"`). |
-| **`escapeHtmlEntities`** | `(str: string) => string` | Escapes `&`, `<`, and `>` to prevent HTML injection in code blocks. |
-| **`ensureMermaidLoaded`** | `() => Promise<MermaidApi \| null>` | Lazy-loads Mermaid script (`/vendor/mermaid.min.js` -> CDN fallback) and configures active light/dark theme. |
-| **`ensurePrismLoaded`** | `() => Promise<PrismApi \| null>` | Lazy-loads optional Prism bundle (`/vendor/prism.bundle.js`). |
+| **`escapeHtmlEntities`** | `(str: string) => string` | Escapes `&`, `<`, `>`, `"`, and `'` to prevent HTML & attribute breakout injection. |
+| **`parseFrontmatter`** | `(raw: string) => { meta: Record<string, any>; body: string }` | Shared YAML frontmatter parser supporting quoted strings, inline `[a, b]` arrays, and one-level nested maps. |
+| **`extractTocHeadings`** | `(markdown: string, levels?: number[]) => TocHeading[]` | Extracts heading metadata (default H2/H3), skips fenced code blocks (` ``` ` / `~~~`), strips inline Markdown, reuses `slugify()`, and deduplicates repeated IDs (`-1`, `-2`). |
+| **`ensureMermaidLoaded`** | `() => Promise<MermaidApi \| null>` | Lazy-loads Mermaid script (`/vendor/mermaid.min.js` -> pinned `10.9.3` CDN fallback with SHA-384 SRI) and initializes with `securityLevel: 'strict'` and active light/dark theme. Resets loading promise on failure. |
+| **`ensurePrismLoaded`** | `() => Promise<PrismApi \| null>` | Lazy-loads optional Prism bundle (`/vendor/prism.bundle.js`). Resets loading promise on failure. |
 | **`transformAlertCallouts`** | `(html: string) => string` | Converts `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, and `[!CAUTION]` blockquotes into styled callout cards. |
-| **`highlightCode`** | `(rawCode: string, lang: string) => string` | Highlights TSX/TS/JS/Python/C++/Bash/JSON using Prism (if loaded) or the built-in procedural syntax highlighter. |
-| **`createCustomMarkedRenderer`** | `() => marked.Renderer` | Builds the `marked` renderer with heading permalinks, Mermaid diagram wrappers, copyable code headers, responsive tables, lightbox images, and sanitized external links (`rel="noopener noreferrer"`). |
+| **`highlightCode`** | `(rawCode: string, lang: string) => string` | Highlights TSX/TS/JS/Python/C++/Bash/JSON using Prism (if loaded) or the anchored single-pass procedural syntax highlighter (preserving URLs inside strings). |
+| **`createCustomMarkedRenderer`** | `() => marked.Renderer` | Builds the `marked` renderer with deduplicated heading permalinks (matching `extractTocHeadings()`), Mermaid diagram wrappers, copyable code headers, responsive tables, lightbox images, and sanitized external links (`rel="noopener noreferrer"`). |
 | **`parseMarkdownToHtml`** | `(markdown: string) => string` | Full pipeline: `marked` + `createCustomMarkedRenderer()` + `transformAlertCallouts()` + `sanitizeHtml()`. |
 | **`openMermaidFullscreenModal`** | `(svgEl: SVGElement, title?: string) => void` | Opens interactive fullscreen pan/zoom modal (`+`, `-`, reset, mouse wheel zoom, drag-to-pan, `Esc` exit). |
 | **`openImageLightbox`** | `(src: string, title?: string) => void` | Opens fullscreen image preview modal with caption and `Esc` close. |

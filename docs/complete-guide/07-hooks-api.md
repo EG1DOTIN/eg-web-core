@@ -332,10 +332,12 @@ export function CustomAdminGate() {
 
 ---
 
-## 8. `useTheme`, `useFirebase`, & `useContainerWidth`
+## 8. `useTheme`, `usePrefersColorScheme`, `useToast`, `useFirebase`, & `useContainerWidth`
 
-- **`useTheme()`** (from `ThemeContext.tsx`): Returns `{ theme, setTheme, cycleTheme, isDark, crystalIndex, cycleCrystalTheme }`. See [01. Theming & Tokens](./01-theming-and-tokens.md).
-- **`useFirebase()`** (from `FirebaseContext.tsx`): Returns `{ app, db, auth, config, appName, collections, initialized }`. See [01. Theming & Tokens](./01-theming-and-tokens.md).
+- **`useTheme()`** (from `ThemeContext.tsx`): Returns `{ theme, setTheme, toggleTheme, cycleTheme, isDark, allowedThemes }`. See [01. Theming & Tokens](./01-theming-and-tokens.md).
+- **`usePrefersColorScheme()`** (from `ThemeContext.tsx`): Tracks live OS `prefers-color-scheme: dark` preference (`'dark' | 'light'`). See [01. Theming & Tokens](./01-theming-and-tokens.md).
+- **`useToast()`** (from `Toast.tsx`): Returns `{ showToast, dismissToast, clearToasts }` inside `<ToastProvider />`. See [03. UI Primitives & Icons](./03-ui-primitives-and-icons.md).
+- **`useFirebase()`** (from `FirebaseContext.tsx`): Returns `{ config, appName, collections, db, isReady, error }`. See [01. Theming & Tokens](./01-theming-and-tokens.md).
 - **`useContainerWidth(ref, fallbackWidth?)`** (from `chartUtils.ts`): Tracks live element width via `ResizeObserver` with automatic cleanup. See [05. Charts & Data Visualization](./05-charts-and-visualization.md).
 
 ---

@@ -20,10 +20,27 @@ export declare const STORAGE_KEY = "eg_theme";
 export declare const ThemeContext: React.Context<ThemeContextValue | undefined>;
 export interface ThemeProviderProps {
     children: React.ReactNode;
-    defaultTheme?: EgTheme;
+    /** Initial theme preset or `'system'` to follow OS color scheme (default: `'light-gray'`). */
+    defaultTheme?: EgTheme | 'system';
     storageKey?: string;
     allowedThemes?: EgTheme[];
+    /** Optional additional localStorage keys to mirror `'dark' | 'light'` state into. */
+    syncStorageKeys?: string[];
+    /** Optional callback fired whenever the active theme changes. */
+    onThemeChange?: (theme: EgTheme, isDark: boolean) => void;
 }
+/**
+ * Detects whether the user's operating system prefers a dark color scheme.
+ * Subscribes to live `prefers-color-scheme` changes with automatic cleanup.
+ *
+ * @returns `'dark'` or `'light'` matching the current OS color preference
+ *
+ * @example
+ * ```tsx
+ * const osScheme = usePrefersColorScheme();
+ * ```
+ */
+export declare function usePrefersColorScheme(): 'dark' | 'light';
 /**
  * Top-level Theme Provider. Synchronizes document.documentElement attribute `data-theme`,
  * document.body classes (`dark-theme` / `light-theme`), and persists user preference in localStorage.
@@ -54,4 +71,4 @@ export declare const useTheme: () => ThemeContextValue;
 /**
  * Raw JS string to place inside <head><script> to avoid Flash of Unstyled Content (FOUC).
  */
-export declare const getFoucPreventScript: (storageKey?: string, defaultTheme?: string) => string;
+export declare const getFoucPreventScript: (storageKey?: string, defaultTheme?: EgTheme | "system") => string;

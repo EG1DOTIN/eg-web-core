@@ -178,7 +178,7 @@ export const Header: React.FC<HeaderProps> = ({
           }}
         >
           <a
-            href={forkRibbonUrl}
+            href={sanitizeUrl(forkRibbonUrl, '#', false)}
             target="_blank"
             rel="noopener noreferrer"
             title="Fork me on GitHub"

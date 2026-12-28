@@ -71,6 +71,7 @@ export declare function getHardwareCoreFingerprint(): string;
 /**
  * Computes a cross-browser hardware fingerprint (screen resolution, timezone, timezone offset, platform, concurrency, normalized GPU)
  * that remains identical across different browsers (Chrome, Firefox, Edge, Brave, Incognito) on the same machine.
+ * Result is memoized per session and the temporary WebGL context is explicitly released to avoid context exhaustion.
  */
 export declare function getHardwareFingerprint(): string;
 /**

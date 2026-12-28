@@ -99,8 +99,11 @@ export function useAdminAuth(config: AdminAuthConfig = {}): UseAdminAuthResult {
   }, [clientIP, config]);
 
   // Initial client IP and auth listener setup
+  const allowedEmailsKey = (config.allowedEmails || []).map((e) => e.toLowerCase()).sort().join(',');
+
   useEffect(() => {
     let isMounted = true;
+    let unsubscribeAuth: (() => void) | undefined;
 
     async function init() {
       setIsLoading(true);
@@ -109,16 +112,20 @@ export function useAdminAuth(config: AdminAuthConfig = {}): UseAdminAuthResult {
         if (isMounted) {
           setClientIP(ip);
           const lockStatus = await checkAdminLockout(ip, config);
-          setLockout(lockStatus);
+          if (isMounted) {
+            setLockout(lockStatus);
+          }
         }
 
         const auth = await getFirebaseAuth(config.firebaseConfig, config.appName);
+        if (!isMounted) return;
+
         if (auth && typeof auth.onAuthStateChanged === 'function') {
-          auth.onAuthStateChanged((fbUser: any) => {
+          unsubscribeAuth = auth.onAuthStateChanged((fbUser: any) => {
             if (!isMounted) return;
 
             if (fbUser && fbUser.email) {
-              // Whitelist check
+              // Whitelist check (fail-closed unless allowAnyGoogleAccount is explicitly enabled)
               if (config.allowedEmails && config.allowedEmails.length > 0) {
                 const isAllowed = config.allowedEmails.some(
                   (em) => em.toLowerCase() === fbUser.email.toLowerCase()
@@ -131,6 +138,13 @@ export function useAdminAuth(config: AdminAuthConfig = {}): UseAdminAuthResult {
                   auth.signOut();
                   return;
                 }
+              } else if (!config.allowAnyGoogleAccount) {
+                clearAdminSession(config.sessionKey);
+                setUser(null);
+                setIsPinVerified(false);
+                setIsLoading(false);
+                auth.signOut();
+                return;
               }
 
               const profile: AdminUser = {
@@ -164,8 +178,11 @@ export function useAdminAuth(config: AdminAuthConfig = {}): UseAdminAuthResult {
 
     return () => {
       isMounted = false;
+      if (typeof unsubscribeAuth === 'function') {
+        unsubscribeAuth();
+      }
     };
-  }, [config.sessionKey, config.firebaseConfig, config.appName]);
+  }, [config.sessionKey, config.firebaseConfig, config.appName, allowedEmailsKey, config.allowAnyGoogleAccount]);
 
   // Step 1: Login with Google
   const loginWithGoogle = useCallback(async (): Promise<AdminUser | null> => {

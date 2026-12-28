@@ -98,9 +98,10 @@ export const AdminLoginForm: React.FC<AdminLoginFormProps> = ({
   // Focus first PIN input when transitioning to Step 2
   useEffect(() => {
     if (user && !isAuthenticated) {
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         inputRefs[0].current?.focus();
       }, 100);
+      return () => clearTimeout(timer);
     }
   }, [user, isAuthenticated]);
 

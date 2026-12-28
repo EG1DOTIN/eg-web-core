@@ -22,10 +22,12 @@ declare global {
 }
 /**
  * Dynamically loads Firebase compat SDK scripts (app + firestore) into document head if not already loaded.
+ * Verified with Subresource Integrity (SHA-384) hashes.
  */
 export declare function ensureFirebaseSDK(): Promise<any>;
 /**
  * Dynamically loads Firebase compat SDK scripts (app + firestore + auth) into document head if not already loaded.
+ * Verified with Subresource Integrity (SHA-384) hashes.
  */
 export declare function ensureFirebaseAuthSDK(): Promise<any>;
 /**
